@@ -1,0 +1,180 @@
+//! Lớp giao diện Windows: một cửa sổ Win32 chứa WebView2 của khung trình duyệt (thanh tab, địa chỉ,
+//! bảng bên) nằm dưới và WebView2 của từng tab nằm trên. Hai phía tách biệt hoàn toàn:
+//! trang web không có kênh nào để gọi vào chương trình (IsWebMessageEnabled = false).
+mod app;
+mod defaults;
+mod extras;
+mod page_tools;
+mod pages;
+mod secure;
+#[cfg(feature = "selftest")]
+mod selftest;
+mod view;
+mod window;
+
+pub use window::run;
+
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet, VecDeque};
+use webview2_com::Microsoft::Web::WebView2::Win32::*;
+use windows::core::{BOOL, HSTRING, PWSTR};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
+
+pub const WM_WAKE: u32 = WM_APP + 1;
+pub const WM_TABMENU: u32 = WM_APP + 2;
+
+/// Việc cần làm tiếp sau khi WebView của tab được tạo xong.
+pub enum After {
+    Navigate(String),
+    /// Trang tự mở cửa sổ mới: giữ liên kết window.opener để đăng nhập Google/Facebook hoạt động.
+    Popup(ICoreWebView2NewWindowRequestedEventArgs, ICoreWebView2Deferral),
+}
+
+pub struct DownloadReq {
+    pub tab: u32,
+    pub args: ICoreWebView2DownloadStartingEventArgs,
+    pub op: ICoreWebView2DownloadOperation,
+    pub deferral: ICoreWebView2Deferral,
+    pub url: String,
+    pub mime: String,
+    pub path: String,
+    pub total: i64,
+}
+
+pub enum CookieUse {
+    Download(u32),
+    VideoInfo(String),
+    VideoGet(String, crate::core::video::Want),
+}
+
+pub enum Ev {
+    Env(Option<ICoreWebView2Environment>),
+    UiView(ICoreWebView2Controller),
+    UiMsg(String),
+    TabView(u32, Option<ICoreWebView2Controller>, After),
+    Upgrade { id: u32, from: String, to: String },
+    NavStart(u32, String),
+    NavDone { id: u32, nav: u64, ok: bool, status: i32 },
+    /// Nội dung thật (không phải trang báo lỗi) đã bắt đầu hiện.
+    Committed(u32),
+    Source(u32, String),
+    Collect(u32),
+    History,
+    Title(u32, String),
+    Icon(u32, String),
+    Full(u32, bool),
+    Popup { opener: u32, args: ICoreWebView2NewWindowRequestedEventArgs, deferral: ICoreWebView2Deferral, background: bool },
+    PopupBlocked(String),
+    CloseTab(u32),
+    Crash(u32),
+    BrowserDead,
+    /// WebView phụ: chạy các thao tác trên hồ sơ và hiện cửa sổ của tiện ích.
+    SvcView(Option<ICoreWebView2Controller>),
+    ExtList(Vec<ICoreWebView2BrowserExtension>),
+    ExtAdded { ext: Box<crate::core::ext::Ext>, obj: Option<ICoreWebView2BrowserExtension>, error: String },
+    ExtClose,
+    Magnet(String),
+    External(Vec<String>),
+    Ask(secure::Ask),
+    Captured(std::path::PathBuf, page_tools::Shot),
+    Toast(&'static str),
+    Audio(u32, bool),
+    Sleep(u32),
+    TabCmd(u32, usize),
+    VideoButton(u32),
+    OpenUrl(String),
+    Download(Box<DownloadReq>),
+    Cookies { header: String, netscape: String, what: CookieUse },
+    Key { vk: u32, ctrl: bool, shift: bool, alt: bool, repeat: bool },
+    Layout,
+    Tick,
+    CloseRequested,
+    Cleared { quit: bool, what: &'static str },
+}
+
+#[derive(Default)]
+pub struct Page {
+    /// URL trang chính đang hiển thị (không gồm phần #...).
+    pub top: String,
+    /// Các URL mà điều hướng chính đã đi qua, để không bao giờ chặn nhầm chính trang đó.
+    pub docs: HashSet<String>,
+    pub blocked: u32,
+    /// Mã của lượt điều hướng hiện hành; 0 khi đang chờ lượt https:// thay thế.
+    pub nav: u64,
+    pub hosts: HashSet<String>,
+    pub scripts: Vec<(String, String)>,
+    pub exceptions: HashSet<String>,
+    pub generic: bool,
+}
+
+/// Dữ liệu mà các callback đồng bộ của WebView2 cần đọc ngay. Chỉ dùng trên luồng giao diện.
+#[derive(Default)]
+pub struct Shared {
+    pub hwnd: Cell<HWND>,
+    pub queue: RefCell<VecDeque<Ev>>,
+    pub env: RefCell<Option<ICoreWebView2Environment>>,
+    pub shield: RefCell<Option<Box<adblock::Engine>>>,
+    pub adblock: Cell<bool>,
+    pub https_first: Cell<bool>,
+    pub private: Cell<bool>,
+    pub video_button: Cell<bool>,
+    pub perms: RefCell<crate::core::guard::Perms>,
+    pub save_passwords: Cell<bool>,
+    pub save_forms: Cell<bool>,
+    /// Mã các tiện ích đang cài, là những trang chrome-extension:// duy nhất được phép mở.
+    pub ext_ids: RefCell<HashSet<String>>,
+    pub off: RefCell<HashSet<String>>,
+    pub http_ok: RefCell<HashSet<String>>,
+    pub pages: RefCell<HashMap<u32, Page>>,
+    pub blocked_total: Cell<u64>,
+    pub dirty: Cell<bool>,
+}
+
+impl Shared {
+    pub fn push(&self, e: Ev) {
+        self.queue.borrow_mut().push_back(e);
+        unsafe {
+            let _ = PostMessageW(Some(self.hwnd.get()), WM_WAKE, WPARAM(0), LPARAM(0));
+        }
+    }
+    pub fn shield_on(&self, top: &str) -> bool {
+        self.adblock.get() && !self.off.borrow().contains(&site(top))
+    }
+}
+
+impl Shared {
+    pub fn is_ext(&self, u: &str) -> bool {
+        u.strip_prefix("chrome-extension://").and_then(|r| r.split('/').next()).is_some_and(|id| self.ext_ids.borrow().contains(id))
+    }
+    pub fn can_open(&self, u: &str) -> bool {
+        crate::core::urls::is_web(u) || self.is_ext(u)
+    }
+}
+
+/// Khoá dùng cho danh sách "tắt chặn ở trang này": tên máy chủ bỏ www.
+pub fn site(url: &str) -> String {
+    let h = crate::core::urls::host(url);
+    h.strip_prefix("www.").map(str::to_string).unwrap_or(h)
+}
+
+pub fn no_fragment(u: &str) -> &str {
+    u.split('#').next().unwrap_or(u)
+}
+
+type R = windows::core::Result<()>;
+/// Đọc thuộc tính chuỗi của COM.
+pub fn gs(f: impl FnOnce(*mut PWSTR) -> R) -> String {
+    let mut p = PWSTR::null();
+    match f(&mut p) {
+        Ok(()) => webview2_com::take_pwstr(p),
+        Err(_) => String::new(),
+    }
+}
+pub fn gb(f: impl FnOnce(*mut BOOL) -> R) -> bool {
+    let mut b = BOOL(0);
+    f(&mut b).is_ok() && b.as_bool()
+}
+pub fn hs(s: &str) -> HSTRING {
+    HSTRING::from(s)
+}

@@ -1,0 +1,73 @@
+//! Phần lõi không phụ thuộc giao diện: chạy và kiểm thử được trên mọi hệ điều hành.
+pub mod aria;
+pub mod config;
+pub mod doh;
+pub mod ext;
+pub mod guard;
+pub mod history;
+pub mod launch;
+pub mod marks;
+pub mod net;
+pub mod selfup;
+pub mod session;
+pub mod stitch;
+pub mod shield;
+pub mod tools;
+pub mod translate;
+pub mod update;
+pub mod urls;
+pub mod video;
+
+/// Sự kiện từ các luồng nền gửi về luồng giao diện.
+pub enum CoreEv {
+    Shield(Box<adblock::Engine>, u64),
+    ShieldMsg(String),
+    Aria(Vec<aria::Status>),
+    AriaFailed { key: u32, error: String },
+    Probe { id: u32, result: Result<net::Probe, String> },
+    /// `quiet`: cập nhật tự động, không báo từng bước.
+    Tool { name: String, pct: u32, done: bool, error: Option<String>, quiet: bool },
+    Update { running: bool, updated: Vec<String>, failed: Vec<String> },
+    ExtReady(Result<Box<ext::Ext>, String>),
+    ExtUpdate(Box<ext::Ext>),
+    /// Nội dung file .torrent người dùng chọn hoặc tải về.
+    Torrent(Result<Vec<u8>, String>),
+    ExtFolder(String),
+    NewVersion(selfup::Ready),
+    Hello { ok: bool, enable: bool },
+    History(Box<history::History>),
+    /// Dấu trang nhập từ nơi khác.
+    Marks(Result<Vec<marks::Bookmark>, String>),
+    VideoInfo { url: String, result: Result<video::Info, String> },
+    Video { key: u32, ev: video::Progress },
+    Folder(String),
+}
+
+/// Kênh gửi sự kiện, kèm hàm "đánh thức" vòng lặp thông điệp của cửa sổ.
+#[derive(Clone)]
+pub struct Bus {
+    tx: std::sync::mpsc::Sender<CoreEv>,
+    wake: std::sync::Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Bus {
+    pub fn new(wake: impl Fn() + Send + Sync + 'static) -> (Self, std::sync::mpsc::Receiver<CoreEv>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        (Bus { tx, wake: std::sync::Arc::new(wake) }, rx)
+    }
+    pub fn send(&self, ev: CoreEv) {
+        if self.tx.send(ev).is_ok() {
+            (self.wake)();
+        }
+    }
+}
+
+/// Ẩn cửa sổ console của tiến trình con trên Windows.
+pub fn hide_console(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd
+}

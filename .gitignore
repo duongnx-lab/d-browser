@@ -1,0 +1,6 @@
+target/
+target-test/
+phat-hanh/
+kiem-tra/
+*.exe
+*.dll

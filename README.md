@@ -1,0 +1,81 @@
+# D-Browser
+
+Trình duyệt web gọn nhẹ viết bằng Rust cho Windows 10/11 (64-bit). Nhà phát triển: Thái Dương.
+
+Nhân hiển thị là WebView2 (Chromium), có sẵn trong Windows 11 và được Windows Update vá bảo mật.
+
+## Dùng ngay
+
+Chạy `D-Browser-Setup.exe` để cài (cho riêng tài khoản Windows của bạn, không cần quyền quản trị). Bản cài tự cập nhật khi có phiên bản mới. Gỡ trong Cài đặt Windows, mục Ứng dụng.
+
+Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll` và thư mục `tools` nằm cạnh. Bản này chỉ báo khi có phiên bản mới, không tự thay.
+
+| Phím | Việc |
+|---|---|
+| Ctrl+T / Ctrl+W / Ctrl+Shift+T | Mở / đóng / mở lại tab |
+| Ctrl+Tab, Ctrl+1..9 | Chuyển tab |
+| Ctrl+L, F6 | Tới thanh địa chỉ |
+| Ctrl+Shift+N | Cửa sổ ẩn danh |
+| Ctrl+J / Ctrl+D | Bảng tải xuống / lưu dấu trang |
+| Ctrl+H / Ctrl+Shift+O / Ctrl+Shift+B | Lịch sử / quản lý dấu trang / ẩn hiện thanh dấu trang |
+| Ctrl+F, Ctrl+P, F5, F11 | Tìm, in, tải lại, toàn màn hình |
+
+## Bảo vệ
+
+- **Chặn quảng cáo, theo dõi**: `adblock-rust` (Brave) với EasyList, EasyPrivacy, uBlock Origin, ABPVN; tự cập nhật khi mở trình duyệt nếu bản đang dùng cũ hơn 6 giờ.
+- **Ưu tiên HTTPS**: tự nâng cấp http → https, hỏi trước khi vào trang không mã hoá.
+- **Ẩn danh**: chế độ InPrivate của WebView2; cookie và bộ đệm mất khi đóng cửa sổ.
+- **Tách biệt**: chương trình không nhận bất kỳ thông điệp nào từ trang web; giao diện chạy trong WebView riêng, có CSP, không điều hướng đi đâu được.
+- **SmartScreen** bật; file tải về đều được đánh dấu "từ Internet" để Windows kiểm tra khi mở.
+- **Mật khẩu và biểu mẫu**: WebView2 hỏi trước khi lưu mật khẩu, mã hoá theo tài khoản Windows. Tắt hoặc xoá trong Cài đặt. Cửa sổ ẩn danh không lưu.
+- **Quyền** camera, micro, vị trí, đọc nội dung đã sao chép, thông báo: hỏi từng trang, chọn Lần này / Luôn cho phép / Chặn. Xem và đổi lại ở bảng Chặn quảng cáo và quyền. Cửa sổ ẩn danh không lưu lựa chọn.
+- **Khoá trình duyệt** bằng mã (lưu dạng băm Argon2) hoặc Windows Hello, tự khoá khi không dùng máy. Khoá này che cửa sổ, không mã hoá dữ liệu trên ổ đĩa. Quên mã thì phải xoá `%LOCALAPPDATA%\D-Browser`.
+- **DNS mã hoá** (Cloudflare, Google, Quad9...) hoặc **proxy riêng** HTTP/SOCKS5 trong mục Mạng, đổi xong cần mở lại trình duyệt. Khi dùng proxy thì torrent bị tắt để không lộ IP. Khi dùng DNS mã hoá, torrent vẫn dùng DNS của Windows.
+- **WebRTC** được cấu hình không lộ IP nội bộ.
+- **Công cụ ngoài** chỉ tải từ GitHub chính thức, sai SHA-256 thì huỷ. aria2c.exe còn bị kiểm mã băm mỗi khi bộ tăng tốc khởi động.
+
+## Tải xuống
+
+- File từ 2 MB trở lên, máy chủ cho chia đoạn: aria2 tải tối đa 16 kết nối. Còn lại: WebView2 tải thường.
+- Đóng trình duyệt giữa chừng, lần sau mở lại bấm **Tiếp tục**. Link cần đăng nhập hoặc có hạn có thể phải tải lại từ trang gốc.
+- Torrent: bấm link magnet, link .torrent, hoặc dán vào bảng Tải xuống; chọn được từng file. Mọi người cùng tải một torrent nhìn thấy địa chỉ IP của nhau.
+- Video: yt-dlp + FFmpeg + Deno, cài một lần trong bảng **Tải video**.
+
+## Tab, dấu trang, dịch, chụp
+
+- Mở lại các tab lần trước, kể cả khi máy tắt đột ngột; trang chỉ nạp khi bấm vào tab. Tab lâu không xem thì ngủ để giảm RAM.
+- Chuột phải vào tab: ghim, tắt tiếng, nhân đôi, đóng các tab khác.
+- Dịch trang sang 87 ngôn ngữ bằng Google Dịch. Google nhận địa chỉ trang rồi tự tải để dịch, nên trang cần đăng nhập không dịch được.
+- Chụp phần đang xem, cả trang (PNG, tối đa 30.000 điểm ảnh chiều cao) hoặc PDF.
+- Nhập dấu trang từ Chrome, Edge, Cốc Cốc, Brave, Vivaldi hoặc file HTML. WebView2 không cho nhập mật khẩu.
+- Đặt làm trình duyệt mặc định, mở link magnet và file .torrent: Menu và cài đặt.
+
+## Tiện ích Chrome
+
+Mở trang tiện ích trên Chrome Web Store rồi bấm **Cài tiện ích này** ở thanh địa chỉ. D-Browser kiểm chữ ký của tác giả và liệt kê quyền trước khi cài. Tiện ích tự cập nhật; bản mới xin thêm quyền thì phải được bạn đồng ý.
+
+Giới hạn của WebView2: chỉ chạy tiện ích Manifest V3; không chạy trong cửa sổ ẩn danh; vài tiện ích (ví dụ phần chỉnh riêng từng trang của Dark Reader) không nhận ra trang đang mở.
+
+## Tự cập nhật
+
+Mỗi lần mở, trình duyệt kiểm tra yt-dlp, Deno, danh sách tracker và tiện ích; có bản mới thì tự tải. FFmpeg nặng hơn 200 MB và ra bản mới mỗi ngày nên 30 ngày mới tải lại. aria2 ghim đúng một bản đã kiểm mã băm. Muốn kiểm tra tay: Cài đặt, mục Thành phần và cập nhật.
+
+Bản cài đặt còn tự kiểm tra D-Browser mới ở <https://github.com/duongnx-lab/d-browser/releases>: tải bộ cài ở nền, đối chiếu SHA-256, rồi cài khi bạn đóng trình duyệt.
+
+Dữ liệu nằm ở `%LOCALAPPDATA%\D-Browser`. Khi gỡ cài đặt, trình gỡ sẽ hỏi có xoá thư mục này không.
+
+## Build
+
+Trên Windows: cài [Rust](https://rustup.rs) và Visual Studio Build Tools (Desktop C++), chạy `build.ps1`. Có thêm [NSIS 3](https://nsis.sourceforge.io) thì script tạo luôn bộ cài trong `phat-hanh`.
+
+Phát hành bản mới: tăng số phiên bản trong `Cargo.toml` và `assets/app.rc`, chạy `build.ps1`, rồi tạo release trên GitHub với tag `v1.2.3` đúng số phiên bản, kèm hai file trong `phat-hanh` (`D-Browser-Setup.exe`, `SHA256SUMS.txt`). Máy đã cài sẽ tự nhận.
+
+- `src/core`: phần lõi, kiểm thử bằng `cargo test`
+- `src/win`: cửa sổ, tab, WebView2
+- `ui/index.html`: toàn bộ giao diện
+- `tools-src`: tạo lại biểu tượng và gói scriptlet của uBlock Origin
+- `cargo build --features selftest`: bản tự kiểm tra, tự lái qua các tính năng
+
+## Giấy phép
+
+Mã nguồn theo GPL-3.0-or-later vì có nhúng scriptlet của uBlock Origin (GPL-3.0). Các thành phần khác: adblock-rust (MPL-2.0), danh sách EasyList (GPL-3.0 / CC BY-SA 3.0), ABPVN (GPL-3.0), aria2 (GPL-2.0), yt-dlp (Unlicense), FFmpeg (GPL), Deno (MIT). aria2, yt-dlp, FFmpeg và Deno chạy như chương trình riêng.
