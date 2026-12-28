@@ -59,10 +59,13 @@ impl App {
             self.post(json!({"t": "icon", "id": t.id, "data": t.icon}));
         }
         self.send_favs();
+        if let Ok(v) = serde_json::from_str::<Value>(&self.geo) {
+            self.post(v);
+        }
     }
 
     pub(super) fn send_favs(&self) {
-        let m: serde_json::Map<_, _> = self.marks.iter().filter_map(|b| urls::host(&b.url).pipe(|h| self.favs.get(&h).map(|d| (h.clone(), json!(d))))).collect();
+        let m: serde_json::Map<_, _> = self.fav_hosts().into_iter().filter_map(|h| self.favs.get(&h).map(|d| (h.clone(), json!(d)))).collect();
         self.post(json!({"t": "favs", "items": m}));
     }
 
@@ -70,11 +73,19 @@ impl App {
         let Some(host) = self.tab(id).map(|t| urls::host(&t.url)) else { return };
         // chỉ nhớ biểu tượng của trang đã lưu dấu trang, để file này không thành một bản lịch sử
         if !self.sh.private.get() && self.marks.iter().any(|b| urls::host(&b.url) == host) && start::keep_icon(&mut self.favs, &host, data) {
-            let marks: HashSet<String> = self.marks.iter().map(|b| urls::host(&b.url)).collect();
-            self.favs.retain(|h, _| marks.contains(h));
-            let _ = config::save(&icons_path(), &self.favs);
-            self.send_favs();
+            self.save_favs();
         }
+    }
+
+    /// Chỉ giữ biểu tượng của trang có trong dấu trang hoặc ở thanh bên.
+    fn fav_hosts(&self) -> HashSet<String> {
+        self.marks.iter().map(|b| &b.url).chain(self.cfg.side.iter().map(|i| &i.url)).map(|u| urls::host(u)).collect()
+    }
+    pub(super) fn save_favs(&mut self) {
+        let keep = self.fav_hosts();
+        self.favs.retain(|h, _| keep.contains(h));
+        let _ = config::save(&icons_path(), &self.favs);
+        self.send_favs();
     }
 
     // ------------------------------------------------------------------ trang chủ
@@ -324,10 +335,3 @@ impl App {
         true
     }
 }
-
-trait Pipe: Sized {
-    fn pipe<R>(self, f: impl FnOnce(Self) -> R) -> R {
-        f(self)
-    }
-}
-impl Pipe for String {}

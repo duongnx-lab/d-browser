@@ -105,6 +105,33 @@ pub fn fullscreen(h: HWND, on: bool) {
     }
 }
 
+/// Chép chữ vào khay nhớ tạm của Windows.
+pub fn copy_text(h: HWND, s: &str) -> bool {
+    use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
+    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    let v: Vec<u16> = s.encode_utf16().chain([0]).collect();
+    unsafe {
+        if OpenClipboard(Some(h)).is_err() {
+            return false;
+        }
+        let ok = (|| -> windows::core::Result<()> {
+            EmptyClipboard()?;
+            let m = GlobalAlloc(GMEM_MOVEABLE, v.len() * 2)?;
+            let p = GlobalLock(m) as *mut u16;
+            if p.is_null() {
+                return Err(windows::core::Error::empty());
+            }
+            std::ptr::copy_nonoverlapping(v.as_ptr(), p, v.len());
+            let _ = GlobalUnlock(m);
+            // 13 = CF_UNICODETEXT; từ đây Windows giữ vùng nhớ này
+            SetClipboardData(13, Some(HANDLE(m.0))).map(|_| ())
+        })()
+        .is_ok();
+        let _ = CloseClipboard();
+        ok
+    }
+}
+
 /// Ngày giờ địa phương để đặt tên file: 2026-12-25 14.05.09
 pub fn stamp() -> String {
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
@@ -331,7 +358,7 @@ unsafe extern "system" fn main_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
         }
         WM_TABMENU => {
             let id = w.0 as u32;
-            let items = APP.with(|a| a.try_borrow().ok().and_then(|g| g.as_ref().map(|a| a.tab_menu(id)))).unwrap_or_default();
+            let items = APP.with(|a| a.try_borrow().ok().and_then(|g| g.as_ref().map(|a| a.tab_menu(id, l.0)))).unwrap_or_default();
             if let (Ok(menu), Some(s)) = (CreatePopupMenu(), shared()) {
                 for i in &items {
                     let _ = match i {

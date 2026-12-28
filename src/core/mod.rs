@@ -10,11 +10,15 @@ pub mod history;
 pub mod keywords;
 pub mod lang;
 pub mod launch;
+pub mod links;
 pub mod marks;
 pub mod net;
 pub mod reader;
+pub mod scam;
 pub mod selfup;
 pub mod session;
+pub mod sidebar;
+pub mod split;
 pub mod start;
 pub mod stitch;
 pub mod shield;
@@ -27,7 +31,8 @@ pub mod zoom;
 
 /// Sự kiện từ các luồng nền gửi về luồng giao diện.
 pub enum CoreEv {
-    Shield(Box<adblock::Engine>, u64),
+    Shield(Box<shield::Shield>, u64),
+    Scam(scam::List),
     ShieldMsg(String),
     Aria(Vec<aria::Status>),
     AriaFailed { key: u32, error: String },

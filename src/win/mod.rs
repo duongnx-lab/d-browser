@@ -4,6 +4,7 @@
 mod app;
 mod defaults;
 mod extras;
+mod multi;
 mod page_tools;
 mod pages;
 mod secure;
@@ -56,6 +57,15 @@ pub enum Ev {
     UiMsg(String),
     TabView(u32, Option<ICoreWebView2Controller>, After),
     Upgrade { id: u32, from: String, to: String },
+    /// Mở lại bằng địa chỉ đã gỡ mã theo dõi.
+    Clean(u32, String),
+    /// Trang nằm trong danh sách lừa đảo: đã chặn, cần cảnh báo.
+    Scam(u32, String),
+    /// Người dùng bấm vào một trang (để biết đang dùng nửa nào khi chia đôi).
+    Focus(u32),
+    /// Từ menu chuột phải trên link.
+    LinkBeside(u32, String),
+    LinkCopy(String),
     NavStart(u32, String),
     NavDone { id: u32, nav: u64, ok: bool, status: i32 },
     /// Nội dung thật (không phải trang báo lỗi) đã bắt đầu hiện.
@@ -109,8 +119,9 @@ pub struct Page {
     pub nav: u64,
     pub hosts: HashSet<String>,
     pub scripts: Vec<(String, String)>,
-    pub exceptions: HashSet<String>,
-    pub generic: bool,
+    pub generic: crate::core::shield::Generic,
+    /// Các địa chỉ vừa được gỡ mã theo dõi, để không lặp mãi với trang tự gắn lại mã.
+    pub cleaned: Vec<(String, std::time::Instant)>,
 }
 
 /// Dữ liệu mà các callback đồng bộ của WebView2 cần đọc ngay. Chỉ dùng trên luồng giao diện.
@@ -119,7 +130,13 @@ pub struct Shared {
     pub hwnd: Cell<HWND>,
     pub queue: RefCell<VecDeque<Ev>>,
     pub env: RefCell<Option<ICoreWebView2Environment>>,
-    pub shield: RefCell<Option<Box<adblock::Engine>>>,
+    pub shield: RefCell<Option<Box<crate::core::shield::Shield>>>,
+    pub scam: RefCell<Option<crate::core::scam::List>>,
+    /// Các tên miền người dùng đã đọc cảnh báo mà vẫn muốn mở; quên khi đóng cửa sổ.
+    pub scam_ok: RefCell<HashSet<String>>,
+    pub scam_on: Cell<bool>,
+    pub hide_cookies: Cell<bool>,
+    pub clean_links: Cell<bool>,
     pub adblock: Cell<bool>,
     pub https_first: Cell<bool>,
     pub private: Cell<bool>,
@@ -154,6 +171,22 @@ impl Shared {
 impl Shared {
     pub fn is_ext(&self, u: &str) -> bool {
         u.strip_prefix("chrome-extension://").and_then(|r| r.split('/').next()).is_some_and(|id| self.ext_ids.borrow().contains(id))
+    }
+    /// Tên miền trong danh sách lừa đảo mà trang này thuộc về.
+    pub fn scam_hit(&self, url: &str) -> Option<String> {
+        if !self.scam_on.get() {
+            return None;
+        }
+        let h = crate::core::urls::host(url);
+        let d = self.scam.borrow().as_ref()?.hit(&h)?.to_string();
+        (!self.scam_ok.borrow().contains(&d)).then_some(d)
+    }
+    /// Địa chỉ đã gỡ mã theo dõi, nếu có gì để gỡ.
+    pub fn cleaned(&self, url: &str) -> Option<String> {
+        if !self.clean_links.get() || self.off.borrow().contains(&site(url)) {
+            return None;
+        }
+        self.shield.borrow().as_ref()?.links.clean(url)
     }
     pub fn can_open(&self, u: &str) -> bool {
         crate::core::urls::is_web(u) || self.is_ext(u)

@@ -67,6 +67,7 @@ impl App {
         let list: Vec<u32> = self.tabs.iter().map(|t| t.group).collect();
         let pins = self.tabs.iter().filter(|t| t.pinned).count();
         self.tabs.insert(groups::end_of(&list, g).unwrap_or(i.max(pins).min(self.tabs.len())), t);
+        self.pair_follow(id);
         self.sh.dirty.set(true);
     }
 
@@ -78,6 +79,7 @@ impl App {
             t.pinned = false;
             t.group = g.id;
         }
+        self.pair_follow(id);
         self.gedit = g.id;
         self.groups.push(g);
         self.ext_close();
@@ -95,6 +97,7 @@ impl App {
         let pins = self.tabs.iter().filter(|t| t.pinned).count();
         let at = if t.pinned { at.min(pins) } else { at.max(pins) };
         self.tabs.insert(at, t);
+        self.pair_follow(id);
         self.sh.dirty.set(true);
     }
 
@@ -256,6 +259,9 @@ impl App {
         // áp ngay những mục mà phần khác đang giữ bản riêng
         self.sh.adblock.set(self.cfg.adblock);
         self.sh.https_first.set(self.cfg.https_first);
+        self.sh.hide_cookies.set(self.cfg.cookies);
+        self.sh.clean_links.set(self.cfg.clean_links);
+        self.sh.scam_on.set(self.cfg.scam);
         self.sh.video_button.set(self.cfg.video_button);
         *self.sh.off.borrow_mut() = self.cfg.adblock_off.iter().cloned().collect();
         self.apply_saving();

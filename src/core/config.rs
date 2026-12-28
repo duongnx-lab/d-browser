@@ -66,6 +66,14 @@ pub struct Settings {
     pub tabs_at: String,
     pub keywords: Vec<super::keywords::Keyword>,
     pub reader: super::reader::Look,
+    /// Ẩn bảng hỏi cookie, gỡ mã theo dõi trong link, cảnh báo trang lừa đảo.
+    pub cookies: bool,
+    pub clean_links: bool,
+    pub scam: bool,
+    /// Thanh bên: có hiện không, các trang và bề rộng (pixel CSS).
+    pub side_on: bool,
+    pub side: Vec<super::sidebar::Item>,
+    pub side_w: i32,
     /// Đợt cài đặt; file của bản cũ không có mục này nên đọc ra 0.
     #[serde(default)]
     pub rev: u32,
@@ -113,6 +121,12 @@ impl Default for Settings {
             tabs_at: "top".into(),
             keywords: super::keywords::defaults(),
             reader: Default::default(),
+            cookies: true,
+            clean_links: true,
+            scam: true,
+            side_on: true,
+            side: super::sidebar::defaults(),
+            side_w: 420,
             rev: 2,
             maximized: false,
             size: (1280, 820),

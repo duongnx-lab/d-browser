@@ -19,6 +19,7 @@ Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll`
 | Ctrl+J / Ctrl+D | Bảng tải xuống / lưu dấu trang |
 | Ctrl + / Ctrl − / Ctrl 0 | Phóng to / thu nhỏ / về mức mặc định |
 | Alt+Home | Trang chủ |
+| F8 | Chia đôi màn hình, bấm lần nữa để thôi |
 | F9 | Bật, tắt chế độ đọc |
 | Ctrl+H / Ctrl+Shift+O / Ctrl+Shift+B | Lịch sử / quản lý dấu trang / ẩn hiện thanh dấu trang |
 | Ctrl+F, Ctrl+P, F5, F11 | Tìm, in, tải lại, toàn màn hình |
@@ -26,6 +27,9 @@ Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll`
 ## Bảo vệ
 
 - **Chặn quảng cáo, theo dõi**: `adblock-rust` (Brave) với EasyList, EasyPrivacy, uBlock Origin, ABPVN; tự cập nhật khi mở trình duyệt nếu bản đang dùng cũ hơn 6 giờ.
+- **Cảnh báo lừa đảo**: khoảng 135.000 trang lừa đảo, giả mạo, phát tán mã độc, lấy từ hostsVN (trang nhắm vào người Việt) và HaGeZi Threat Intelligence Feeds; tự cập nhật khi cũ hơn 12 giờ. Đối chiếu ngay trên máy, địa chỉ bạn mở không gửi đi đâu. Danh sách không thể đủ mọi trang lừa đảo mới.
+- **Ẩn bảng hỏi cookie** bằng EasyList Cookie và uBlock Origin. Tắt được riêng; tắt lá chắn ở trang nào thì bảng hỏi của trang đó hiện lại.
+- **Gỡ mã theo dõi trong link** (utm_source, fbclid, gclid...) khi đi từ trang này sang trang khác và khi chép cả địa chỉ. Chuột phải vào link có thêm mục Chép link sạch.
 - **Ưu tiên HTTPS**: tự nâng cấp http → https, hỏi trước khi vào trang không mã hoá.
 - **Ẩn danh**: chế độ InPrivate của WebView2; cookie và bộ đệm mất khi đóng cửa sổ.
 - **Tách biệt**: chương trình không nhận bất kỳ thông điệp nào từ trang web; giao diện chạy trong WebView riêng, có CSP, không điều hướng đi đâu được.
@@ -55,6 +59,8 @@ Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll`
 
 ## Tab, dấu trang, dịch, chụp
 
+- Chia đôi màn hình: bấm nút hai ô trên thanh công cụ (F8), rồi gõ địa chỉ hoặc chọn tab đang mở cho nửa còn lại. Kéo vạch giữa để chỉnh bề rộng. Chuột phải vào link để mở ở nửa bên cạnh. Cặp tab được nhớ khi mở lại.
+- Thanh bên: Zalo, Messenger, Telegram và tối đa 12 trang bạn chọn, mở cạnh trang đang xem. Trang vẫn chạy khi ẩn để báo số tin mới; chuột phải vào biểu tượng để sửa, xoá hoặc tắt cho nhẹ RAM.
 - Nhóm tab có tên và màu: chuột phải vào tab, chọn Thêm vào nhóm mới. Bấm nhãn nhóm để gập, chuột phải vào nhãn để đổi tên, đổi màu. Nhóm được nhớ khi mở lại.
 - Tab nằm ở hàng ngang phía trên, ở cột bên trái, hoặc cột hẹp chỉ có biểu tượng.
 - Chế độ đọc (F9 hoặc nút cuốn sách ở thanh địa chỉ): chỉ giữ chữ và ảnh của bài, chỉnh được cỡ chữ, kiểu chữ, bề rộng, màu nền.
@@ -95,4 +101,4 @@ Phát hành bản mới: tăng số phiên bản trong `Cargo.toml` và `assets/
 
 ## Giấy phép
 
-Mã nguồn theo GPL-3.0-or-later vì có nhúng scriptlet của uBlock Origin (GPL-3.0). Các thành phần khác: adblock-rust (MPL-2.0), danh sách EasyList (GPL-3.0 / CC BY-SA 3.0), ABPVN (GPL-3.0), Mozilla Readability (Apache-2.0), aria2 (GPL-2.0), yt-dlp (Unlicense), FFmpeg (GPL), Deno (MIT). aria2, yt-dlp, FFmpeg và Deno chạy như chương trình riêng.
+Mã nguồn theo GPL-3.0-or-later vì có nhúng scriptlet của uBlock Origin (GPL-3.0). Các thành phần khác: adblock-rust (MPL-2.0), danh sách EasyList (GPL-3.0 / CC BY-SA 3.0), ABPVN (GPL-3.0), hostsVN (MIT), HaGeZi DNS Blocklists (GPL-3.0), Mozilla Readability (Apache-2.0), aria2 (GPL-2.0), yt-dlp (Unlicense), FFmpeg (GPL), Deno (MIT). aria2, yt-dlp, FFmpeg và Deno chạy như chương trình riêng.

@@ -12,6 +12,8 @@ pub struct SavedTab {
     pub title: String,
     pub pinned: bool,
     pub group: u32,
+    /// Khác 0: tab này nằm bên trái của một cặp chia đôi với tab ngay sau nó, giá trị là phần bề rộng.
+    pub split: f64,
 }
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]

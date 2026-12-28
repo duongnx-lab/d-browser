@@ -102,9 +102,9 @@ impl App {
 
     // ------------------------------------------------------------------ quyền
 
-    /// Chỉ hỏi cho tab đang xem; tab nền phải đợi tới khi được mở.
+    /// Chỉ hỏi cho trang đang nhìn thấy; tab nền phải đợi tới khi được mở.
     pub(super) fn cur_ask(&self) -> Option<usize> {
-        self.asks.iter().position(|a| a.tab == self.active)
+        self.asks.iter().position(|a| self.visible(a.tab) || self.side_now().is_some_and(|s| s.id == a.tab))
     }
 
     pub(super) fn on_ask(&mut self, a: Ask) {

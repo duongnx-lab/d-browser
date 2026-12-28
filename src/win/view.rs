@@ -89,12 +89,11 @@ fn page_scripts(sh: &Rc<Shared>, id: u32, wv: &ICoreWebView2, url: &str, main: b
     let rules = {
         let sd = sh.shield.borrow();
         let Some(e) = sd.as_ref() else { return };
-        shield::page_rules(e, url)
+        shield::page_rules(e, sh.hide_cookies.get(), url)
     };
     let mut pages = sh.pages.borrow_mut();
     let p = pages.entry(id).or_default();
     if main {
-        p.exceptions = rules.exceptions;
         p.generic = rules.generic;
     }
     if rules.script.is_empty() || !p.hosts.insert(host.clone()) {
@@ -200,6 +199,16 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
             &mut tk,
         )?;
 
+        let s = sh.clone();
+        ctl.add_GotFocus(
+            &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                s.push(Ev::Focus(id));
+                Ok(())
+            })),
+            &mut tk,
+        )?;
+        let _ = multi::link_menu(sh, id, wv);
+
         if sh.video_button.get() {
             wv.AddScriptToExecuteOnDocumentCreated(&hs(&page_tools::video_js()), None::<&ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>)?;
         }
@@ -265,7 +274,7 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
                 let source = if referer.starts_with("http") { &referer } else { &top };
                 let method = gs(|p| rq.Method(p));
                 let v = match s.shield.borrow().as_ref() {
-                    Some(e) => shield::check(e, &url, source, kind, &method),
+                    Some(e) => shield::check(e, s.hide_cookies.get(), &url, source, kind, &method),
                     None => return Ok(()),
                 };
                 if v != shield::Verdict::Allow {
@@ -289,6 +298,17 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
                 }
                 if special(&s, id, &url) {
                     return a.SetCancel(true);
+                }
+                if s.scam_hit(&url).is_some() {
+                    a.SetCancel(true)?;
+                    s.pages.borrow_mut().entry(id).or_default().nav = 0;
+                    s.push(Ev::Scam(id, url));
+                    return Ok(());
+                }
+                if let Some(to) = tidy(&s, id, &url, &a) {
+                    a.SetCancel(true)?;
+                    s.push(Ev::Clean(id, to));
+                    return Ok(());
                 }
                 if s.https_first.get() && !s.http_ok.borrow().contains(&urls::host(&url)) {
                     if let Some(to) = urls::upgrade(&url) {
@@ -326,7 +346,7 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
             &NavigationStartingEventHandler::create(Box::new(move |wv, a| {
                 let (Some(wv), Some(a)) = (wv, a) else { return Ok(()) };
                 let url = gs(|p| a.Uri(p));
-                if special(&s, id, &url) {
+                if special(&s, id, &url) || s.scam_hit(&url).is_some() {
                     return a.SetCancel(true);
                 }
                 let top = s.pages.borrow().get(&id).map(|p| p.top.clone()).unwrap_or_default();
@@ -446,8 +466,8 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
                 let mut block = !gb(|p| a.IsUserInitiated(p));
                 if !block && s.shield_on(&top) {
                     if let Some(e) = s.shield.borrow().as_ref() {
-                        block = shield::check(e, &url, &top, "other", "GET") != shield::Verdict::Allow
-                            || shield::check(e, &url, &top, "subdocument", "GET") != shield::Verdict::Allow;
+                        block = shield::check(e, false, &url, &top, "other", "GET") != shield::Verdict::Allow
+                            || shield::check(e, false, &url, &top, "subdocument", "GET") != shield::Verdict::Allow;
                     }
                 }
                 if block {
@@ -544,6 +564,29 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
         }
     }
     Ok(())
+}
+
+/// Khi đi từ trang này sang trang khác thì gỡ mã theo dõi khỏi địa chỉ. Không đụng tới biểu mẫu đang gửi,
+/// tải lại, quay lại, hay các bước trong cùng một trang.
+fn tidy(s: &Shared, id: u32, url: &str, a: &ICoreWebView2NavigationStartingEventArgs) -> Option<String> {
+    let mut kind = COREWEBVIEW2_NAVIGATION_KIND::default();
+    unsafe { a.cast::<ICoreWebView2NavigationStartingEventArgs3>().ok()?.NavigationKind(&mut kind).ok()? };
+    if kind != COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT {
+        return None;
+    }
+    let to = s.cleaned(url)?;
+    let mut pages = s.pages.borrow_mut();
+    let p = pages.entry(id).or_default();
+    if urls::host(&p.top) == urls::host(url) || unsafe { a.RequestHeaders() }.is_ok_and(|h| gb(|p| unsafe { h.Contains(w!("Content-Type"), p) })) {
+        return None;
+    }
+    p.cleaned.retain(|x| x.1.elapsed() < std::time::Duration::from_secs(15));
+    if p.cleaned.iter().any(|x| x.0 == to) {
+        return None;
+    }
+    p.cleaned.push((to.clone(), std::time::Instant::now()));
+    p.nav = 0;
+    Some(to)
 }
 
 /// Các địa chỉ do D-Browser tự xử lý thay vì mở trang.
@@ -655,7 +698,7 @@ fn eval_opt(wv: &ICoreWebView2, js: &str, wait: bool, done: impl FnOnce(serde_js
 
 /// Ẩn quảng cáo theo class/id chung (.adsbygoogle, #ad-banner...).
 pub fn collect(sh: &Rc<Shared>, id: u32, wv: &ICoreWebView2) {
-    let ok = sh.pages.borrow().get(&id).is_some_and(|p| p.generic && p.top.starts_with("http") && sh.shield_on(&p.top));
+    let ok = sh.pages.borrow().get(&id).is_some_and(|p| p.generic.any() && p.top.starts_with("http") && sh.shield_on(&p.top));
     if !ok {
         return;
     }
@@ -664,7 +707,7 @@ pub fn collect(sh: &Rc<Shared>, id: u32, wv: &ICoreWebView2) {
         let js = {
             let (sd, pages) = (s.shield.borrow(), s.pages.borrow());
             match (sd.as_ref(), pages.get(&id)) {
-                (Some(e), Some(p)) => shield::generic_js(e, &found.to_string(), &p.exceptions),
+                (Some(e), Some(p)) => shield::generic_js(e, &found.to_string(), &p.generic),
                 _ => None,
             }
         };

@@ -1,6 +1,6 @@
 //! Sao lưu dấu trang và cài đặt ra một file có mật khẩu.
 //! Khoá lấy từ mật khẩu bằng Argon2id, nội dung mã hoá và chống sửa bằng XChaCha20-Poly1305.
-use super::{config, keywords, marks, start, urls, zoom};
+use super::{config, keywords, marks, sidebar, start, urls, zoom};
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
@@ -68,6 +68,8 @@ pub fn apply(cur: &config::Settings, saved: &Value) -> config::Settings {
     }
     s.connections = s.connections.clamp(1, 16);
     s.sleep = s.sleep.min(1440);
+    s.side_w = s.side_w.clamp(sidebar::WIDTH.0, sidebar::WIDTH.1);
+    s.side = s.side.iter().filter_map(|i| sidebar::clean(&i.name, &i.url).map(|x| sidebar::Item { zoom: zoom::clamp(i.zoom), ..x })).take(sidebar::MAX).collect();
     s.zoom = zoom::clamp(s.zoom);
     s.keywords = s.keywords.iter().filter_map(|k| keywords::clean(&k.key, &k.name, &k.url)).take(keywords::MAX).collect();
     s

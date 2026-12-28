@@ -26,12 +26,19 @@ impl App {
         }
         self.groups.extend(saved.groups.into_iter().map(|g| crate::core::groups::Group { id: g.id + shift, ..g }));
         let mut ids = vec![];
+        let mut left: Option<(u32, f64)> = None;
         for t in saved.tabs.into_iter().take(200) {
             if !self.sh.can_open(&t.url) {
+                left = None;
                 continue;
             }
             // Tab được khôi phục ở trạng thái ngủ: chỉ nạp trang khi người dùng bấm vào
             let id = self.new_tab(None, true);
+            if let Some((l, at)) = left.take() {
+                self.pairs.push(crate::core::split::Pair { l, r: id, at: crate::core::split::clamp(at) });
+            } else if t.split > 0.0 {
+                left = Some((id, t.split));
+            }
             if let Some(x) = self.tab(id) {
                 x.url = t.url;
                 x.title = t.title;
@@ -51,12 +58,13 @@ impl App {
     pub(super) fn save_session(&mut self) {
         let Some(s) = &mut self.session else { return };
         let mut out = Saved::default();
+        let kept = |t: &super::app::Tab| urls::is_web(&t.url) && t.show != Show::NewTab;
         for t in &self.tabs {
-            if urls::is_web(&t.url) && t.show != Show::NewTab {
+            if kept(t) {
                 if t.id == self.active {
                     out.active = out.tabs.len();
                 }
-                out.tabs.push(SavedTab { url: t.url.clone(), title: t.title.clone(), pinned: t.pinned, group: t.group });
+                out.tabs.push(SavedTab { url: t.url.clone(), title: t.title.clone(), pinned: t.pinned, group: t.group, split: self.pairs.iter().find(|p| p.l == t.id && self.tabs.iter().any(|x| x.id == p.r && kept(x))).map(|p| p.at).unwrap_or(0.0) });
             }
         }
         out.groups = self.groups.iter().filter(|g| out.tabs.iter().any(|t| t.group == g.id)).cloned().collect();

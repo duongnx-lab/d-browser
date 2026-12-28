@@ -33,6 +33,7 @@ pub(super) enum Show {
     Web,
     NewTab,
     HttpWarn(String),
+    Scam(String),
     Crash,
 }
 
@@ -152,6 +153,13 @@ pub struct App {
     pub(super) panel: String,
     pub(super) groups: Vec<crate::core::groups::Group>,
     pub(super) next_group: u32,
+    pub(super) pairs: Vec<crate::core::split::Pair>,
+    /// Trang tự bật toàn màn hình (xem video): chỉ hiện riêng trang đó.
+    pub(super) solo: bool,
+    pub(super) side: Vec<multi::SideWeb>,
+    pub(super) side_open: String,
+    /// Vị trí các nửa màn hình đã báo cho khung giao diện.
+    pub(super) geo: String,
     /// Nhóm đang sửa trong bảng bên.
     pub(super) gedit: u32,
     pub(super) bk_file: Option<Vec<u8>>,
@@ -202,7 +210,7 @@ pub fn is_shortcut(vk: u32, ctrl: bool, shift: bool, alt: bool, chrome: bool) ->
                 || (chrome && c == 'R')
         }
         (false, true) => c == 'D' || vk == VK_HOME.0 as u32 || (chrome && (vk == VK_LEFT.0 as u32 || vk == VK_RIGHT.0 as u32)),
-        (false, false) => vk == VK_F11.0 as u32 || vk == VK_F9.0 as u32 || vk == VK_F6.0 as u32 || (chrome && vk == VK_F5.0 as u32),
+        (false, false) => vk == VK_F8.0 as u32 || vk == VK_F11.0 as u32 || vk == VK_F9.0 as u32 || vk == VK_F6.0 as u32 || (chrome && vk == VK_F5.0 as u32),
         _ => false,
     }
 }
@@ -244,9 +252,13 @@ impl App {
         sh.save_passwords.set(cfg.save_passwords);
         sh.save_forms.set(cfg.save_forms);
         *sh.off.borrow_mut() = cfg.adblock_off.iter().cloned().collect();
+        sh.hide_cookies.set(cfg.cookies);
+        sh.clean_links.set(cfg.clean_links);
+        sh.scam_on.set(cfg.scam);
         shield::start(dir.join("shield"), bus.clone(), false);
+        crate::core::scam::start(dir.join("scam.bin"), bus.clone());
         let mut a = App {
-            groups: vec![], next_group: 0, gedit: 0, bk_file: None, bk: None, after_ui: None,
+            groups: vec![], next_group: 0, pairs: vec![], solo: false, side: vec![], side_open: String::new(), geo: String::new(), gedit: 0, bk_file: None, bk: None, after_ui: None,
             zooms: crate::core::zoom::Zooms::open(dir.join("zoom.json"), sh.private.get()),
             favs: start::load_icons(),
             marks: config::load(&pages::marks_path()),
@@ -279,6 +291,7 @@ impl App {
 
     pub fn flush(&mut self) {
         if self.ui_ready && self.sh.dirty.replace(false) {
+            self.arrange_tabs(0);
             self.sweep_groups();
             self.push_state();
         }
@@ -321,8 +334,8 @@ impl App {
             "t": "state",
             "tabs": self.tabs.iter().map(|t| json!({"id":t.id,"title":t.title,"loading":t.loading,"url":t.url,"pin":t.pinned,"mute":t.muted,"g":t.group,"audio":t.audio,"asleep":t.wv.is_none() && !t.creating && !t.url.is_empty() && t.show == Show::Web})).collect::<Vec<_>>(),
             "active": self.active, "url": url, "back": back, "fwd": fwd,
-            "show": match t.map(|t| &t.show) { Some(Show::Web) => "web", Some(Show::HttpWarn(_)) => "httpwarn", Some(Show::Crash) => "crash", _ => "newtab" },
-            "warnHost": match t.map(|t| &t.show) { Some(Show::HttpWarn(u)) => urls::host(u), _ => String::new() },
+            "show": match t.map(|t| &t.show) { Some(Show::Web) => "web", Some(Show::HttpWarn(_)) => "httpwarn", Some(Show::Scam(_)) => "scam", Some(Show::Crash) => "crash", _ => "newtab" },
+            "warnHost": match t.map(|t| &t.show) { Some(Show::HttpWarn(u) | Show::Scam(u)) => urls::host(u), _ => String::new() },
             "marked": self.marks.iter().any(|m| m.url == url), "marks": self.marks,
             "blocked": blocked, "blockedTotal": self.sh.blocked_total.get(),
             "site": site(&url), "siteOff": self.sh.off.borrow().contains(&site(&url)),
@@ -342,6 +355,9 @@ impl App {
             a.extend(b);
         }
         if let (Some(a), Value::Object(b)) = (st.as_object_mut(), self.work_state()) {
+            a.extend(b);
+        }
+        if let (Some(a), Value::Object(b)) = (st.as_object_mut(), self.multi_state(&url)) {
             a.extend(b);
         }
         if let (Some(a), Value::Object(b)) = (st.as_object_mut(), self.start_state()) {
@@ -364,8 +380,9 @@ impl App {
     }
 
     pub fn handle(&mut self, e: Ev) {
+        let Some(e) = self.on_side(e) else { return };
         // Trang web đang được giữ dưới trang khởi động không được tự nhảy lên hay đổi tiêu đề tab
-        if let Ev::NavStart(id, _) | Ev::NavDone { id, .. } | Ev::Source(id, _) | Ev::Title(id, _) | Ev::Icon(id, _) | Ev::Upgrade { id, .. } = &e {
+        if let Ev::NavStart(id, _) | Ev::NavDone { id, .. } | Ev::Source(id, _) | Ev::Title(id, _) | Ev::Icon(id, _) | Ev::Upgrade { id, .. } | Ev::Clean(id, _) | Ev::Scam(id, _) = &e {
             let id = *id;
             if self.tab(id).is_some_and(|t| t.parked) {
                 return;
@@ -431,6 +448,19 @@ impl App {
                 }
             }
             Ev::TabView(id, ctl, after) => self.tab_ready(id, ctl, after),
+            Ev::Focus(id) => self.on_focus(id),
+            e @ (Ev::LinkBeside(..) | Ev::LinkCopy(_)) => self.on_link(e),
+            Ev::Clean(id, to) => {
+                let Some(t) = self.tab(id) else { return };
+                t.loading = true;
+                if let Some(wv) = &t.wv {
+                    unsafe {
+                        let _ = wv.Navigate(&hs(&to));
+                    }
+                }
+                self.dirty();
+            }
+            Ev::Scam(id, url) => self.warn(id, url, Show::Scam),
             Ev::Upgrade { id, from, to } => {
                 let Some(t) = self.tab(id) else { return };
                 let host = urls::host(&from);
@@ -439,7 +469,7 @@ impl App {
                 // nghĩa là không hỗ trợ HTTPS thật sự: hỏi người dùng thay vì lặp mãi
                 let again = t.upgraded.as_ref().is_some_and(|(u, _)| urls::host(u) == host) || t.up_log.iter().filter(|x| x.0 == from).count() >= 2;
                 if again {
-                    return self.http_warn(id, from);
+                    return self.warn(id, from, Show::HttpWarn);
                 }
                 t.up_log.push((from.clone(), Instant::now()));
                 t.upgraded = Some((from, Instant::now()));
@@ -488,7 +518,7 @@ impl App {
                     return;
                 }
                 let Some(t) = self.tab(id) else { return };
-                if matches!(t.show, Show::HttpWarn(_)) {
+                if matches!(t.show, Show::HttpWarn(_) | Show::Scam(_)) {
                     return;
                 }
                 t.loading = false;
@@ -512,7 +542,7 @@ impl App {
                     } else if !ok && matches!(status, 1 | 2 | 4..=8 | 10 | 12 | 15 | 16) {
                         // Chỉ các lỗi chứng chỉ / kết nối. Lỗi HTTP như 404 có mã 0 và nghĩa là HTTPS vẫn chạy tốt.
                         if let Some((from, _)) = up {
-                            self.http_warn(id, from);
+                            self.warn(id, from, Show::HttpWarn);
                         }
                     }
                 }
@@ -548,7 +578,9 @@ impl App {
             }
             Ev::Full(id, on) => {
                 if id == self.active {
+                    self.solo = on;
                     self.set_fullscreen(on);
+                    self.layout();
                 }
             }
             Ev::Popup { opener, args, deferral, background } => {
@@ -696,18 +728,24 @@ impl App {
         let side = match self.cfg.tabs_at.as_str() { "side" => SIDE, "icons" => SIDE_ICONS, _ => 0 };
         let left = if self.fullscreen { 0 } else { px(side) };
         let bar = px(if side > 0 { BAR_SIDE } else { BAR } + if self.cfg.bar { MARKS_BAR } else { 0 });
-        let (top, right) = if self.fullscreen {
-            (0, w)
-        } else if self.panel.is_empty() {
-            (gap + bar, w)
+        // từ phải sang trái: dải biểu tượng, rồi bảng của D-Browser hoặc trang ở thanh bên, rồi tới trang web
+        let edge = w - if self.rail_on() { px(multi::RAIL) } else { 0 };
+        let side_id = self.side_now().map(|s| s.id);
+        let taken = if self.fullscreen {
+            0
+        } else if !self.panel.is_empty() {
+            px(if self.ext_open.is_some() { PANEL_EXT } else { PANEL })
+        } else if side_id.is_some() {
+            px(self.cfg.side_w).min(edge - left - px(300)).max(px(280))
         } else {
-            (gap + bar, w - px(if self.ext_open.is_some() { PANEL_EXT } else { PANEL }))
+            0
         };
+        let (top, right) = (if self.fullscreen { 0 } else { gap + bar }, edge - taken);
         // dải hỏi quyền nằm giữa thanh công cụ và trang
         let top = if self.fullscreen || self.cur_ask().is_none() { top } else { top + px(ASK) };
         if let Some((c, _)) = &self.svc {
             let vis = !self.locked && self.ext_open.is_some() && self.panel == "ext" && !self.fullscreen;
-            let r = RECT { left: 0, top: 0, right: (w - right - 1).max(0), bottom: (h - top - px(HEAD)).max(0) };
+            let r = RECT { left: 0, top: 0, right: (edge - right - 1).max(0), bottom: (h - top - px(HEAD)).max(0) };
             if vis {
                 place(self.svc_host, right + 1, top + px(HEAD), r.right, r.bottom, HWND_TOP);
             }
@@ -719,15 +757,43 @@ impl App {
                 let _ = ShowWindow(self.svc_host, if vis { SW_SHOWNA } else { SW_HIDE });
             }
         }
-        for t in &self.tabs {
-            let vis = !self.locked && t.id == self.active && t.show == Show::Web && t.ctl.is_some() && right - left > px(120);
+        for s in &self.side {
+            let vis = side_id == Some(s.id) && s.ctl.is_some();
+            let (x, sw, y) = (right + px(5), taken - px(5), top + px(multi::SIDE_HEAD));
             if vis {
-                place(t.host, left, top + if self.fullscreen { 0 } else { px(self.drop) }, right - left, h - top, HWND_TOP);
+                place(s.host, x, y, sw, h - y, HWND_TOP);
+            }
+            unsafe {
+                if let Some(c) = &s.ctl {
+                    if vis {
+                        let _ = c.SetBounds(RECT { left: 0, top: 0, right: sw, bottom: (h - y).max(0) });
+                    }
+                    let _ = c.SetIsVisible(vis);
+                }
+                let _ = ShowWindow(s.host, if vis { SW_SHOWNA } else { SW_HIDE });
+            }
+        }
+        // chia đôi: mỗi nửa lùi vào một chút để khung giao diện vẽ viền quanh nửa đang dùng
+        let pair = self.pair_now().filter(|_| right - left >= px(multi::MIN_SPLIT));
+        let split = pair.map(|p| {
+            let room = right - left - px(multi::GAP);
+            let a = (room as f64 * p.at).round() as i32;
+            (p, [(left, a), (left + a + px(multi::GAP), room - a)])
+        });
+        self.report(split.map(|(p, r)| (p, r.map(|(x, w)| (x as f64 / k, w as f64 / k)))), side_id.map(|_| taken as f64 / k));
+        for t in &self.tabs {
+            let pane = split.and_then(|(p, r)| if t.id == p.l { Some(r[0]) } else if t.id == p.r { Some(r[1]) } else { None });
+            let vis = !self.locked && (t.id == self.active || pane.is_some()) && t.show == Show::Web && t.ctl.is_some() && right - left > px(120);
+            let e = if pane.is_some() { px(multi::EDGE) } else { 0 };
+            let (x, w) = pane.map(|(x, w)| (x + e, w - 2 * e)).unwrap_or((left, right - left));
+            let (y, h) = (top + e, h - 2 * e);
+            if vis {
+                place(t.host, x, y + if self.fullscreen { 0 } else { px(self.drop) }, w, h - top, HWND_TOP);
             }
             if let Some(c) = &t.ctl {
                 unsafe {
                     if vis {
-                        let _ = c.SetBounds(RECT { left: 0, top: 0, right: right - left, bottom: (h - top).max(0) });
+                        let _ = c.SetBounds(RECT { left: 0, top: 0, right: w, bottom: (h - top).max(0) });
                     }
                     let _ = c.SetIsVisible(vis);
                     if let Some(w) = t.wv.as_ref().and_then(|w| w.cast::<ICoreWebView2_19>().ok()) {
@@ -742,8 +808,19 @@ impl App {
         }
     }
 
+    /// Báo cho khung giao diện vị trí hai nửa và trang ở thanh bên (pixel CSS), để vẽ viền, vạch kéo, tiêu đề.
+    fn report(&mut self, split: Option<(crate::core::split::Pair, [(f64, f64); 2])>, side: Option<f64>) {
+        let web = |id: u32| self.tabs.iter().any(|t| t.id == id && t.show == Show::Web);
+        let v = json!({"t": "geo", "side": side, "split": split.map(|(p, r)| json!({"l": p.l, "r": p.r, "at": p.at, "a": r[0], "b": r[1], "wa": web(p.l), "wb": web(p.r)}))});
+        let s = v.to_string();
+        if self.ui_ready && s != self.geo {
+            self.geo = s;
+            self.post(v);
+        }
+    }
+
     pub fn moved(&self) {
-        for c in self.ui.iter().chain(self.svc.iter()).map(|u| &u.0).chain(self.tabs.iter().filter_map(|t| t.ctl.as_ref())) {
+        for c in self.ui.iter().chain(self.svc.iter()).map(|u| &u.0).chain(self.side.iter().filter_map(|s| s.ctl.as_ref())).chain(self.tabs.iter().filter_map(|t| t.ctl.as_ref())) {
             unsafe {
                 let _ = c.NotifyParentWindowPositionChanged();
             }
@@ -767,6 +844,7 @@ impl App {
     pub(super) fn set_fullscreen(&mut self, on: bool) {
         if on != self.fullscreen {
             self.fullscreen = on;
+            self.solo &= on;
             window::fullscreen(self.sh.hwnd.get(), on);
             self.layout();
             self.dirty();
@@ -808,9 +886,12 @@ impl App {
             ctl: None, wv: None, creating: false, url: String::new(), title: String::new(), icon: String::new(), loading: false,
             show: Show::NewTab, upgraded: None, from_popup: false, parked: false, group: 0, reader: false, readable: false, zoom_hold: Instant::now(), pinned: false, muted: false, audio: false, hidden: Instant::now(), up_log: vec![], collect_at: vec![],
         };
-        let at = after.and_then(|a| self.tabs.iter().position(|t| t.id == a)).map(|i| i + 1).unwrap_or(self.tabs.len());
+        // mở từ nửa bên trái thì đặt sau cả cặp, không chen vào giữa
+        let after = after.map(|a| self.pair_of(a).filter(|p| p.l == a).map(|p| p.r).unwrap_or(a));
+        let near = after.and_then(|a| self.tabs.iter().position(|t| t.id == a));
+        let at = near.map(|i| i + 1).unwrap_or(self.tabs.len());
         self.tabs.insert(at, t);
-        if at > 0 && after.is_some() {
+        if near.is_some() {
             self.tabs[at].group = self.tabs[at - 1].group;
         }
         if !background || self.tabs.len() == 1 {
@@ -826,9 +907,10 @@ impl App {
         }
         if id != self.active {
             self.set_fullscreen(false);
-            let old = self.active;
-            if let Some(t) = self.tab(old) {
-                t.hidden = Instant::now();
+            for old in self.pair_now().map(|p| vec![p.l, p.r]).unwrap_or(vec![self.active]) {
+                if let Some(t) = self.tab(old) {
+                    t.hidden = Instant::now();
+                }
             }
             self.active = id;
             self.video = Value::Null;
@@ -842,9 +924,7 @@ impl App {
         self.set_title();
         self.dirty();
         // tab đang ngủ (vừa khôi phục): bây giờ mới nạp trang
-        if let Some(u) = self.cur().filter(|t| t.show == Show::Web && t.wv.is_none() && !t.creating && !t.url.is_empty()).map(|t| t.url.clone()) {
-            return self.go(id, u);
-        }
+        self.wake_visible();
         match self.cur().map(|t| &t.show) {
             Some(Show::Web) => self.focus_page(),
             _ => self.focus_ui(),
@@ -853,6 +933,8 @@ impl App {
 
     pub(super) fn close_tab(&mut self, id: u32) {
         let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };
+        let mate = self.pair_of(id).map(|p| p.other(id));
+        self.pairs.retain(|p| !p.has(id));
         let t = self.tabs.remove(i);
         if !t.url.is_empty() {
             self.closed.push(t.url.clone());
@@ -876,9 +958,12 @@ impl App {
             // ưu tiên tab liền kề đang hiện, đừng tự mở bung một nhóm đang gập
             let i = i.min(self.tabs.len() - 1);
             let next = (0..self.tabs.len()).filter(|j| !self.folded(self.tabs[*j].group)).min_by_key(|j| (j.abs_diff(i), *j < i)).unwrap_or(i);
-            let next = self.tabs[next].id;
+            let next = mate.unwrap_or(self.tabs[next].id);
             self.set_fullscreen(false);
             self.select(next);
+        }
+        if mate.is_some() {
+            self.layout();
         }
         self.dirty();
     }
@@ -888,7 +973,8 @@ impl App {
             return;
         }
         // Chờ bộ lọc nạp xong (thường dưới nửa giây) rồi mới mở trang đầu tiên
-        if self.cfg.adblock && self.sh.shield.borrow().is_none() && self.started.elapsed() < Duration::from_secs(4) {
+        let wait = (self.cfg.adblock && self.sh.shield.borrow().is_none()) || (self.cfg.scam && self.sh.scam.borrow().is_none());
+        if wait && self.started.elapsed() < Duration::from_secs(4) {
             self.held.push((id, url));
             return;
         }
@@ -980,7 +1066,7 @@ impl App {
         }
     }
 
-    fn http_warn(&mut self, id: u32, url: String) {
+    fn warn(&mut self, id: u32, url: String, show: fn(String) -> Show) {
         if let Some(p) = self.sh.pages.borrow_mut().get_mut(&id) {
             p.nav = 0;
         }
@@ -995,7 +1081,7 @@ impl App {
             t.url = url.clone();
             t.title = urls::host(&url);
             t.icon.clear();
-            t.show = Show::HttpWarn(url);
+            t.show = show(url);
         }
         self.post(json!({"t":"icon","id":id,"data":""}));
         self.set_title();
@@ -1015,7 +1101,7 @@ impl App {
         if self.locked && !matches!(cmd, "ready" | "unlock" | "hello" | "min" | "max" | "exit" | "drag" | "color" | "keepopen") {
             return;
         }
-        if self.on_secure_msg(v) || self.on_start_msg(v) || self.on_work_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) {
+        if self.on_secure_msg(v) || self.on_start_msg(v) || self.on_multi_msg(v) || self.on_work_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) {
             return;
         }
         match v["t"].as_str().unwrap_or("") {
@@ -1026,6 +1112,8 @@ impl App {
                 }
                 self.dirty();
                 self.push_dls();
+                self.geo.clear();
+                self.layout();
                 self.resend();
                 if let Some(m) = self.after_ui.take() {
                     self.toast(&m);
@@ -1238,6 +1326,23 @@ impl App {
                     self.cfg.engine = e.into();
                 }
             }
+            "cookies" => {
+                self.cfg.cookies = b;
+                self.sh.hide_cookies.set(b);
+            }
+            "links" => {
+                self.cfg.clean_links = b;
+                self.sh.clean_links.set(b);
+            }
+            "scam" => {
+                self.cfg.scam = b;
+                self.sh.scam_on.set(b);
+            }
+            "rail" => {
+                self.cfg.side_on = b;
+                self.side_open.clear();
+                self.layout();
+            }
             "tabsat" => return self.set_tabs_at(v.as_str().unwrap_or("")),
             _ if self.set_look(k, v) => {}
             _ => return,
@@ -1298,6 +1403,7 @@ impl App {
                 }
             }
             _ if vk == VK_F9.0 as u32 => self.toggle_reader(),
+            _ if vk == VK_F8.0 as u32 => self.toggle_split(),
             _ if vk == VK_F11.0 as u32 => self.set_fullscreen(!self.fullscreen),
             _ if vk == VK_F6.0 as u32 || (alt && c == 'D') => self.focus_ui(),
             _ if vk == VK_F5.0 as u32 => self.reload(),
@@ -1666,10 +1772,11 @@ impl App {
             CoreEv::Shield(engine, time) => {
                 *self.sh.shield.borrow_mut() = Some(engine);
                 self.shield_time = time;
-                for (id, u) in std::mem::take(&mut self.held) {
-                    self.go(id, u);
-                }
-                self.dirty();
+                self.release();
+            }
+            CoreEv::Scam(l) => {
+                *self.sh.scam.borrow_mut() = Some(l);
+                self.release();
             }
             CoreEv::ShieldMsg(m) => self.toast(&m),
             CoreEv::Probe { id, result } => self.on_probe(id, result),
@@ -1799,11 +1906,17 @@ impl App {
         }
     }
 
+    /// Mở các trang đang chờ bộ lọc.
+    fn release(&mut self) {
+        for (id, u) in std::mem::take(&mut self.held) {
+            self.go(id, u);
+        }
+        self.dirty();
+    }
+
     fn tick(&mut self) {
         if !self.held.is_empty() && self.started.elapsed() > Duration::from_secs(4) {
-            for (id, u) in std::mem::take(&mut self.held) {
-                self.go(id, u);
-            }
+            self.release();
         }
         #[cfg(feature = "selftest")]
         self.selftest();
@@ -1815,14 +1928,14 @@ impl App {
             .filter_map(|t| t.upgraded.as_ref().filter(|u| u.1.elapsed() > Duration::from_secs(8)).map(|u| (t.id, u.0.clone())))
             .collect();
         for (id, from) in slow {
-            self.http_warn(id, from);
+            self.warn(id, from, Show::HttpWarn);
         }
         self.save_session();
         self.auto_sleep();
         self.auto_lock();
         let now = Instant::now();
-        let a = self.active;
-        if let Some(t) = self.tab(a) {
+        for a in self.pair_now().map(|p| vec![p.l, p.r]).unwrap_or(vec![self.active]) {
+            let Some(t) = self.tab(a) else { continue };
             if t.collect_at.first().is_some_and(|x| *x <= now) {
                 t.collect_at.remove(0);
                 if let Some(wv) = t.wv.clone() {
@@ -1993,6 +2106,11 @@ impl App {
         unsafe {
             for t in self.tabs.drain(..) {
                 if let Some(c) = t.ctl {
+                    let _ = c.Close();
+                }
+            }
+            for s in self.side.drain(..) {
+                if let Some(c) = s.ctl {
                     let _ = c.Close();
                 }
             }

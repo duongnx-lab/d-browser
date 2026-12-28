@@ -254,6 +254,7 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
         // tab ghim luôn nằm đầu hàng
         let at = self.tabs.iter().filter(|t| t.pinned).count();
         self.tabs.insert(at, t);
+        self.pair_follow(id);
         self.sh.dirty.set(true);
     }
 
@@ -264,6 +265,7 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
         let to = if t.pinned { to.min(pins) } else { to.clamp(pins, self.tabs.len()) };
         self.tabs.insert(to, t);
         self.settle_tab(id);
+        self.pair_follow(id);
         self.sh.dirty.set(true);
     }
 
@@ -281,7 +283,7 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
 
     /// Đóng WebView của tab để trả lại RAM, giữ địa chỉ và tiêu đề. Bấm vào tab thì trang nạp lại.
     pub(super) fn sleep_tab(&mut self, id: u32) {
-        if id == self.active || self.dls.iter().any(|d: &Dl| matches!(d.kind, Kind::Native(_)) && d.st == St::Active) {
+        if self.visible(id) || self.dls.iter().any(|d: &Dl| matches!(d.kind, Kind::Native(_)) && d.st == St::Active) {
             return;
         }
         let sh = self.sh.clone();
@@ -308,9 +310,9 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
             return;
         }
         let limit = Duration::from_secs(self.cfg.sleep as u64 * 60);
-        let active = self.active;
+        let seen: Vec<u32> = self.tabs.iter().map(|t| t.id).filter(|t| self.visible(*t)).collect();
         for t in &mut self.tabs {
-            if t.id == active || t.wv.is_none() || t.audio || t.loading || t.from_popup || t.hidden.elapsed() < limit {
+            if seen.contains(&t.id) || t.wv.is_none() || t.audio || t.loading || t.from_popup || t.hidden.elapsed() < limit {
                 continue;
             }
             // hỏi lại sau 5 phút nếu trang chưa ngủ được
@@ -326,8 +328,18 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
         }
     }
 
+    /// `kind`: 0 là menu của tab, 1 là menu của nút chia đôi.
+    pub(super) fn popup_menu(&self, id: u32, kind: isize) {
+        unsafe {
+            let _ = PostMessageW(Some(self.sh.hwnd.get()), WM_TABMENU, WPARAM(id as usize), LPARAM(kind));
+        }
+    }
+
     /// Các mục menu chuột phải; None là vạch ngăn. (nhãn, lệnh, dùng được)
-    pub fn tab_menu(&self, id: u32) -> Vec<Option<(HSTRING, usize, bool)>> {
+    pub fn tab_menu(&self, id: u32, kind: isize) -> Vec<Option<(HSTRING, usize, bool)>> {
+        if kind == 1 {
+            return self.split_items(id).into_iter().skip(1).collect();
+        }
         let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return vec![] };
         let t = &self.tabs[i];
         let m = |s: &str, c: TabCmd, on: bool| Some((hs(&crate::core::lang::tr(s)), c as usize, on));
@@ -337,7 +349,7 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
             m("Nhân đôi tab", TabCmd::Duplicate, !t.url.is_empty()),
             m(if t.pinned { "Bỏ ghim" } else { "Ghim tab" }, TabCmd::Pin, true),
             m(if t.muted { "Bật tiếng" } else { "Tắt tiếng" }, TabCmd::Mute, true),
-            m("Cho tab ngủ (giảm RAM)", TabCmd::Sleep, id != self.active && t.wv.is_some()),
+            m("Cho tab ngủ (giảm RAM)", TabCmd::Sleep, !self.visible(id) && t.wv.is_some()),
             None,
             m("Đóng tab", TabCmd::Close, true),
             m("Đóng các tab khác", TabCmd::CloseOthers, n > 1),
@@ -346,12 +358,13 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
             m("Mở lại tab vừa đóng", TabCmd::Reopen, !self.closed.is_empty()),
         ]
         .into_iter()
+        .chain(self.split_items(id))
         .chain(self.group_menu(id))
         .collect()
     }
 
     pub(super) fn tab_cmd(&mut self, id: u32, cmd: usize) {
-        if self.group_cmd(id, cmd) {
+        if self.split_cmd(id, cmd) || self.group_cmd(id, cmd) {
             return;
         }
         let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };
@@ -397,9 +410,7 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
                 self.set_muted(id, !m);
             }
             // menu của Windows có vòng lặp riêng nên phải mở ngoài App::handle
-            "tabmenu" => unsafe {
-                let _ = PostMessageW(Some(self.sh.hwnd.get()), WM_TABMENU, WPARAM(id as usize), LPARAM(0));
-            },
+            "tabmenu" => self.popup_menu(id, 0),
             _ => return false,
         }
         true

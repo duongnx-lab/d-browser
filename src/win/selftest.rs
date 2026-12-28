@@ -18,7 +18,7 @@ pub fn dir() -> std::path::PathBuf {
 
 pub fn log(s: &str) {
     let _ = std::fs::create_dir_all(dir());
-    let name = if std::env::args().any(|a| a == "--private") { "an-danh-4.txt" } else { "ket-qua-7.txt" };
+    let name = if std::env::args().any(|a| a == "--private") { "an-danh-4.txt" } else { "ket-qua-8.txt" };
     if let Ok(mut f) = std::fs::File::options().create(true).append(true).open(dir().join(name)) {
         let _ = writeln!(f, "{s}");
     }
@@ -123,11 +123,12 @@ impl App {
             Some(Show::Web) => "web".to_string(),
             Some(Show::NewTab) => "newtab".into(),
             Some(Show::HttpWarn(u)) => format!("httpwarn {u}"),
+            Some(Show::Scam(u)) => format!("lừa đảo {u}"),
             Some(Show::Crash) => "crash".into(),
             None => "-".into(),
         };
         let t = self.cur();
-        let b = self.sh.pages.borrow().get(&self.active).map(|p| (p.blocked, p.scripts.len(), p.generic));
+        let b = self.sh.pages.borrow().get(&self.active).map(|p| (p.blocked, p.scripts.len(), p.generic.any()));
         log(&format!(
             "{label}: show={show} url={:?} title={:?} loading={:?} icon={} tabs={} blocked/scripts/generic={b:?} panel={:?}",
             t.map(|t| &t.url), t.map(|t| &t.title), t.map(|t| t.loading), t.map(|t| t.icon.len()).unwrap_or(0), self.tabs.len(), self.panel
@@ -156,6 +157,20 @@ impl App {
     fn t_reg(&self) -> String {
         let r = |k: &str, n: &str| windows_registry::CURRENT_USER.open(k).and_then(|k| k.get_string(n)).unwrap_or_else(|_| "không có".into());
         format!("RegisteredApplications={:?} https={:?} lệnh={:?}", r(r"Software\RegisteredApplications", "D-Browser"), r(r"Software\Clients\StartMenuInternet\D-Browser\Capabilities\URLAssociations", "https"), r(r"Software\Classes\DBrowserURL\shell\open\command", ""))
+    }
+
+    /// Vị trí thật của một cửa sổ con so với cửa sổ chính: (trái, trên, rộng, cao, đang hiện).
+    fn t_rect(&self, h: HWND) -> (i32, i32, i32, i32, bool) {
+        let (mut r, mut w) = (RECT::default(), RECT::default());
+        unsafe {
+            let _ = GetWindowRect(h, &mut r);
+            let _ = GetWindowRect(self.sh.hwnd.get(), &mut w);
+            (r.left - w.left, r.top - w.top, r.right - r.left, r.bottom - r.top, IsWindowVisible(h).as_bool())
+        }
+    }
+    fn t_split(&self, label: &str) {
+        let v: Vec<_> = self.tabs.iter().map(|t| (t.id, t.url.chars().take(40).collect::<String>(), t.wv.is_some(), self.t_rect(t.host))).collect();
+        log(&format!("{label}: cặp {:?} đang dùng {} các tab (id, url, đã nạp, vị trí) {v:?}", self.pairs, self.active));
     }
 
     /// Gọi mỗi 500 ms từ tick(). Ba giai đoạn, giữa các giai đoạn D-Browser tự mở lại chính nó.
@@ -280,7 +295,7 @@ impl App {
                 if (self.ui_ready && secs(3)) || secs(12) {
                     let mut b = [0u16; 256];
                     let n = unsafe { GetWindowTextW(hwnd, &mut b) } as usize;
-                    log(&format!("đổi sang tiếng Anh: giao diện nạp lại={} tab={} tiêu đề={:?} menu tab={:?}", self.ui_ready, self.tabs.len(), String::from_utf16_lossy(&b[..n]), self.tab_menu(self.active).iter().flatten().map(|m| m.0.to_string()).collect::<Vec<_>>()));
+                    log(&format!("đổi sang tiếng Anh: giao diện nạp lại={} tab={} tiêu đề={:?} menu tab={:?}", self.ui_ready, self.tabs.len(), String::from_utf16_lossy(&b[..n]), self.tab_menu(self.active, 0).iter().flatten().map(|m| m.0.to_string()).collect::<Vec<_>>()));
                     shot(hwnd, "g10-tienganh");
                     set_stage(2);
                     self.t_ui(json!({"t":"restart"}));
@@ -389,22 +404,116 @@ impl App {
                     next = true;
                 }
             }
+            // ---- 1.5: chống lừa đảo, gỡ mã theo dõi, chia đôi, thanh bên
             (2, 11) => {
                 if (self.ui_ready && secs(3)) || secs(12) {
                     self.t_ui(json!({"t":"set","k":"theme","v":"system"}));
+                    log(&format!("danh sách lừa đảo: {:?} trang", self.sh.scam.borrow().as_ref().map(|l| l.len())));
+                    self.t_nav("https://trangbaotuoitre.com/dang-nhap");
+                    next = true;
+                }
+            }
+            (2, 12) => {
+                if secs(3) {
+                    self.t_state("trang lừa đảo");
+                    shot(hwnd, "m12-luadao");
+                    self.t_ui(json!({"t":"httpback"}));
+                    self.t_state("  quay lại");
+                    self.t_nav("https://example.org/?id=5&utm_source=zalo&fbclid=abc#muc");
+                    next = true;
+                }
+            }
+            (2, 13) => {
+                if loaded(20) {
+                    self.t_state("gỡ mã theo dõi (phải còn id=5#muc)");
+                    self.t_eval("địa chỉ trang tự thấy", "location.href");
+                    self.t_nav("https://www.theguardian.com/international");
+                    next = true;
+                }
+            }
+            (2, 14) => {
+                if loaded(25) && secs(8) {
+                    self.t_state("trang có bảng hỏi cookie");
+                    shot(hwnd, "m14-cookie");
+                    self.t_nav("https://example.com/");
+                    next = true;
+                }
+            }
+            (2, 15) => {
+                if loaded(20) {
+                    self.t_ui(json!({"t":"split"}));
+                    self.t_split("mở nửa bên phải");
+                    next = true;
+                }
+            }
+            (2, 16) => {
+                if secs(2) {
+                    shot(hwnd, "m16-chon");
+                    self.t_nav(WIKI);
+                    next = true;
+                }
+            }
+            (2, 17) => {
+                if loaded(25) {
+                    self.t_split("hai trang cạnh nhau");
+                    shot(hwnd, "m17-chiadoi");
+                    let l = self.pairs.first().map(|p| p.l).unwrap_or(0);
+                    // giả lập việc bấm vào nửa trái: đưa con trỏ nhập vào đó
+                    if let Some(c) = self.tab(l).and_then(|t| t.ctl.clone()) {
+                        unsafe {
+                            let _ = c.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                        }
+                    }
+                    next = true;
+                }
+            }
+            (2, 18) => {
+                if secs(1) {
+                    log(&format!("  sau khi bấm nửa trái: đang dùng nửa trái = {}", self.pairs.first().is_some_and(|p| p.l == self.active)));
+                    self.t_ui(json!({"t":"splitat","v":0.3}));
+                    self.t_split("  kéo vạch về 30%");
+                    self.tab_cmd(self.active, 111);
+                    self.t_split("  đổi bên");
+                    self.t_ui(json!({"t":"side","url":"https://chat.zalo.me/"}));
+                    next = true;
+                }
+            }
+            (2, 19) => {
+                if secs(12) {
+                    let v: Vec<_> = self.side.iter().map(|s| (s.key.clone(), s.wv.as_ref().map(|w| gs(|p| unsafe { w.Source(p) })), self.t_rect(s.host))).collect();
+                    log(&format!("thanh bên (trang, địa chỉ thật, vị trí) {v:?}"));
+                    self.t_split("  cùng lúc với chia đôi");
+                    shot(hwnd, "m19-zalo");
+                    self.t_ui(json!({"t":"side","url":"https://web.telegram.org/"}));
+                    next = true;
+                }
+            }
+            (2, 20) => {
+                if secs(12) {
+                    shot(hwnd, "m20-telegram");
+                    self.t_ui(json!({"t":"side","url":"https://web.telegram.org/"}));
+                    self.t_ui(json!({"t":"sidefree","url":"https://web.telegram.org/"}));
+                    self.t_split("đóng thanh bên");
+                    log(&format!("  còn chạy ngầm: {:?}", self.side.iter().map(|s| s.key.clone()).collect::<Vec<_>>()));
+                    next = true;
+                }
+            }
+            (2, 21) => {
+                if secs(2) {
                     self.t_ui(json!({"t":"set","k":"startup","v":"restore"}));
                     self.set_zoom(1.0);
                     set_stage(3);
-                    // mở lại thật sự, để thử khôi phục nhóm tab
+                    // mở lại thật sự, để thử khôi phục nhóm tab và cặp chia đôi
                     window::RELAUNCH.with(|r| r.set(true));
                     self.on_close(true);
                     next = true;
                 }
             }
             (3, 1) => {
-                if secs(3) {
+                if secs(10) {
                     log(&format!("sau khi mở lại: nhóm {:?} các tab (nhóm, url) {:?}", self.groups, self.tabs.iter().map(|t| (t.group, t.url.chars().take(40).collect::<String>())).collect::<Vec<_>>()));
-                    shot(hwnd, "l1-khoiphuc");
+                    self.t_split("  cặp chia đôi được mở lại, cả hai nửa phải đã nạp");
+                    shot(hwnd, "n1-khoiphuc");
                     let _ = std::fs::remove_file(&stage_file);
                     log("===== xong");
                     self.on_close(true);
