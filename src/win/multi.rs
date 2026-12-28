@@ -32,6 +32,8 @@ pub(super) struct SideWeb {
     pub(super) wv: Option<ICoreWebView2>,
     title: String,
     zoom_hold: Instant,
+    /// Lần cuối xem trang có bị tràn ngang không.
+    fit_at: Instant,
 }
 
 type Menu = Vec<Option<(HSTRING, usize, bool)>>;
@@ -193,7 +195,7 @@ impl App {
             let id = self.next;
             self.next += 1;
             let host = window::child(self.sh.hwnd.get());
-            self.side.push(SideWeb { id, key: url.into(), host, ctl: None, wv: None, title: String::new(), zoom_hold: Instant::now() });
+            self.side.push(SideWeb { id, key: url.into(), host, ctl: None, wv: None, title: String::new(), zoom_hold: Instant::now(), fit_at: Instant::now() });
             view::create(&self.sh, host, id, After::Navigate(url.into()));
         }
         self.layout();
@@ -257,10 +259,31 @@ impl App {
         }
     }
 
+    /// Trang không co được theo cột hẹp thì tự thu nhỏ cho vừa, trừ khi người dùng đã tự chọn mức phóng.
+    pub(super) fn side_fit(&mut self) {
+        let Some(id) = self.side_now().map(|s| s.id) else { return };
+        let Some(i) = self.side.iter().position(|s| s.id == id) else { return };
+        let own = self.cfg.side.iter().any(|x| x.url == self.side[i].key && (x.zoom - 1.0).abs() > 0.004);
+        let s = &mut self.side[i];
+        if own || s.fit_at.elapsed() < Duration::from_millis(1500) {
+            return;
+        }
+        s.fit_at = Instant::now();
+        if let Some(wv) = &s.wv {
+            let sh = self.sh.clone();
+            view::eval(wv, "(()=>{const d=document.scrollingElement;return d&&document.readyState!=='loading'?d.scrollWidth/d.clientWidth:1})()", move |r| {
+                let v = r.as_f64().unwrap_or(1.0);
+                if v > 1.02 {
+                    sh.push(Ev::SideWide(id, v));
+                }
+            });
+        }
+    }
+
     /// Sự kiện của các trang ở thanh bên. Trả về false nếu là của tab thường.
     pub(super) fn on_side(&mut self, e: Ev) -> Option<Ev> {
         let id = match &e {
-            Ev::TabView(id, ..) | Ev::Title(id, _) | Ev::Icon(id, _) | Ev::Zoom(id) | Ev::Committed(id) | Ev::Clean(id, _) | Ev::Scam(id, _) | Ev::Upgrade { id, .. } | Ev::Crash(id) => *id,
+            Ev::TabView(id, ..) | Ev::Title(id, _) | Ev::Icon(id, _) | Ev::Zoom(id) | Ev::Committed(id) | Ev::Clean(id, _) | Ev::Scam(id, _) | Ev::Upgrade { id, .. } | Ev::Crash(id) | Ev::SideWide(id, _) => *id,
             _ => return Some(e),
         };
         let Some(i) = self.side.iter().position(|s| s.id == id) else { return Some(e) };
@@ -292,6 +315,18 @@ impl App {
                     if (x.zoom - f).abs() > 0.004 {
                         x.zoom = zoom::clamp(f);
                         self.save();
+                    }
+                }
+            }
+            Ev::SideWide(_, by) => {
+                let s = &mut self.side[i];
+                if let Some(c) = &s.ctl {
+                    let mut f = 1.0;
+                    unsafe {
+                        if c.ZoomFactor(&mut f).is_ok() && f > 0.51 {
+                            s.zoom_hold = Instant::now();
+                            let _ = c.SetZoomFactor((f / by).max(0.5));
+                        }
                     }
                 }
             }
@@ -378,6 +413,10 @@ impl App {
                 self.cfg.side_w = (v["w"].as_f64().unwrap_or(420.0) as i32).clamp(sidebar::WIDTH.0, sidebar::WIDTH.1);
                 self.layout();
                 if v["end"].as_bool() == Some(true) {
+                    // bề rộng mới: thử lại cỡ gốc, còn tràn thì side_fit() thu nhỏ lại
+                    if let Some(i) = self.side.iter().position(|s| s.key == self.side_open) {
+                        self.side_zoom(i);
+                    }
                     self.save();
                 }
             }

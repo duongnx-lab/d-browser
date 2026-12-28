@@ -431,21 +431,10 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
             let s = sh.clone();
             w15.add_FaviconChanged(
                 &FaviconChangedEventHandler::create(Box::new(move |wv, _| {
-                    let Some(w15) = wv.and_then(|w| w.cast::<ICoreWebView2_15>().ok()) else { return Ok(()) };
-                    let s = s.clone();
-                    w15.GetFavicon(
-                        COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
-                        &GetFaviconCompletedHandler::create(Box::new(move |_, st| {
-                            let png = st.map(|x| read_stream(&x, 200_000)).unwrap_or_default();
-                            let icon = if png.starts_with(b"\x89PNG") {
-                                format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
-                            } else {
-                                String::new()
-                            };
-                            s.push(Ev::Icon(id, icon));
-                            Ok(())
-                        })),
-                    )
+                    if let Some(w) = wv {
+                        fetch_icon(&s, id, &w);
+                    }
+                    Ok(())
                 })),
                 &mut tk,
             )?;
@@ -564,6 +553,27 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
         }
     }
     Ok(())
+}
+
+/// Lấy biểu tượng của trang đang mở rồi báo về bằng Ev::Icon.
+pub fn fetch_icon(sh: &Rc<Shared>, id: u32, wv: &ICoreWebView2) {
+    let Ok(w15) = wv.cast::<ICoreWebView2_15>() else { return };
+    let s = sh.clone();
+    unsafe {
+        let _ = w15.GetFavicon(
+            COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+            &GetFaviconCompletedHandler::create(Box::new(move |_, st| {
+                let png = st.map(|x| read_stream(&x, 200_000)).unwrap_or_default();
+                let icon = if png.starts_with(b"\x89PNG") {
+                    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
+                } else {
+                    String::new()
+                };
+                s.push(Ev::Icon(id, icon));
+                Ok(())
+            })),
+        );
+    }
 }
 
 /// Khi đi từ trang này sang trang khác thì gỡ mã theo dõi khỏi địa chỉ. Không đụng tới biểu mẫu đang gửi,

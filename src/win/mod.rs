@@ -63,6 +63,8 @@ pub enum Ev {
     Scam(u32, String),
     /// Người dùng bấm vào một trang (để biết đang dùng nửa nào khi chia đôi).
     Focus(u32),
+    /// Trang ở thanh bên rộng gấp mấy lần khung đang chứa nó.
+    SideWide(u32, f64),
     /// Từ menu chuột phải trên link.
     LinkBeside(u32, String),
     LinkCopy(String),

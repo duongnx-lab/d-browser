@@ -561,6 +561,7 @@ impl App {
                     view::collect(&self.sh, id, &wv);
                 }
             }
+            Ev::SideWide(..) => {}
             Ev::History => self.dirty(),
             Ev::Title(id, title) => {
                 if let Some(t) = self.tab(id) {
@@ -1155,7 +1156,12 @@ impl App {
                     let back = urls::is_web(&src);
                     t.show = if back { Show::Web } else { Show::NewTab };
                     t.url = if back { src } else { String::new() };
+                    t.title = t.wv.as_ref().filter(|_| back).map(|w| gs(|p| unsafe { w.DocumentTitle(p) })).unwrap_or_default();
+                    if back {
+                        self.refresh_icon(a);
+                    }
                 }
+                self.set_title();
                 self.layout();
                 self.dirty();
             }
@@ -1934,6 +1940,7 @@ impl App {
         self.auto_sleep();
         self.auto_lock();
         let now = Instant::now();
+        self.side_fit();
         for a in self.pair_now().map(|p| vec![p.l, p.r]).unwrap_or(vec![self.active]) {
             let Some(t) = self.tab(a) else { continue };
             if t.collect_at.first().is_some_and(|x| *x <= now) {

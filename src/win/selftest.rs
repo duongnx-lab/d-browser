@@ -18,7 +18,7 @@ pub fn dir() -> std::path::PathBuf {
 
 pub fn log(s: &str) {
     let _ = std::fs::create_dir_all(dir());
-    let name = if std::env::args().any(|a| a == "--private") { "an-danh-4.txt" } else { "ket-qua-8.txt" };
+    let name = if std::env::args().any(|a| a == "--private") { "an-danh-4.txt" } else { "ket-qua-10.txt" };
     if let Ok(mut f) = std::fs::File::options().create(true).append(true).open(dir().join(name)) {
         let _ = writeln!(f, "{s}");
     }
@@ -79,6 +79,24 @@ pub fn shot(hwnd: HWND, name: &str) {
     }
 }
 
+
+/// Cửa sổ con mà Chromium dùng để vẽ trang và nhận chuột.
+fn find_render(host: HWND) -> HWND {
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> windows::core::BOOL {
+        let mut b = [0u16; 64];
+        let n = unsafe { GetClassNameW(h, &mut b) } as usize;
+        if String::from_utf16_lossy(&b[..n]) == "Chrome_RenderWidgetHostHWND" {
+            unsafe { *(l.0 as *mut HWND) = h };
+            return false.into();
+        }
+        true.into()
+    }
+    let mut out = HWND::default();
+    unsafe {
+        let _ = EnumChildWindows(Some(host), Some(each), LPARAM(&mut out as *mut HWND as isize));
+    }
+    out
+}
 
 pub struct Test {
     step: usize,
@@ -182,7 +200,7 @@ impl App {
         let hwnd = self.sh.hwnd.get();
         let idle = self.cur().is_some_and(|t| !t.loading);
         let stage_file = dir().join("giai-doan.txt");
-        let stage: u32 = std::fs::read_to_string(&stage_file).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(1);
+        let stage: u32 = std::fs::read_to_string(&stage_file).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(5);
         let set_stage = |n: u32| {
             let _ = std::fs::write(&stage_file, n.to_string());
         };
@@ -515,6 +533,169 @@ impl App {
                     self.t_split("  cặp chia đôi được mở lại, cả hai nửa phải đã nạp");
                     shot(hwnd, "n1-khoiphuc");
                     let _ = std::fs::remove_file(&stage_file);
+                    log("===== xong");
+                    self.on_close(true);
+                    next = true;
+                }
+            }
+            // ---- vòng 9: kiểm lại các chỗ nghi ngờ ở vòng 8
+            (4, 1) => {
+                self.t_ui(json!({"t":"set","k":"adblock","v":true}));
+                self.t_ui(json!({"t":"open","url":"https://thuvienphapluat.vn/page/tim-van-ban.aspx?keyword=dinh%20muc&match=True&area=0"}));
+                next = true;
+            }
+            (4, 2) => {
+                let ok = self.cur().is_some_and(|t| !t.loading && !t.title.is_empty() && !t.title.contains("moment") && !t.title.starts_with("thuvienphapluat.vn"));
+                if (ok && secs(6)) || secs(45) {
+                    self.t_state(&format!("Thư viện Pháp luật, qua bước kiểm tra = {ok} sau {} giây", el.as_secs()));
+                    shot(hwnd, "q2-tvpl");
+                    self.t_nav("https://vnexpress.net/");
+                    next = true;
+                }
+            }
+            (4, 3) | (4, 4) => {
+                if loaded(30) && secs(10) {
+                    self.t_state("trang có quảng cáo");
+                    shot(hwnd, if self.test.step == 3 { "q3-vnexpress" } else { "q4-24h" });
+                    self.t_nav(if self.test.step == 3 { "https://www.24h.com.vn/" } else { "https://example.com/" });
+                    next = true;
+                }
+            }
+            (4, 5) => {
+                if loaded(15) {
+                    self.t_eval("gắn bảng cookie mẫu", "(()=>{for(const [k,v] of [['id','onetrust-consent-sdk'],['id','CybotCookiebotDialog'],['class','cc-window'],['id','binh-thuong']]){const d=document.createElement('div');d.setAttribute(k,v);d.textContent=v;document.body.append(d)}return 1})()");
+                    let a = self.active;
+                    self.sh.push(Ev::Collect(a));
+                    next = true;
+                }
+            }
+            (4, 6) => {
+                if secs(2) {
+                    self.t_eval("kiểu hiển thị (3 bảng cookie phải là none, cái cuối là block)", "['#onetrust-consent-sdk','#CybotCookiebotDialog','.cc-window','#binh-thuong'].map(q=>getComputedStyle(document.querySelector(q)).display).join()");
+                    self.t_nav("https://github.com/");
+                    next = true;
+                }
+            }
+            (4, 7) => {
+                if loaded(20) && secs(5) {
+                    self.t_state("trước cảnh báo");
+                    self.t_nav("https://trangbaotuoitre.com/");
+                    next = true;
+                }
+            }
+            (4, 8) => {
+                if secs(2) {
+                    self.t_state("  cảnh báo");
+                    self.t_ui(json!({"t":"httpback"}));
+                    next = true;
+                }
+            }
+            (4, 9) => {
+                if secs(2) {
+                    self.t_state("  quay lại (cần đúng tiêu đề GitHub, có icon)");
+                    self.t_ui(json!({"t":"home"}));
+                    next = true;
+                }
+            }
+            (4, 10) => {
+                if secs(1) {
+                    self.t_ui(json!({"t":"back"}));
+                    next = true;
+                }
+            }
+            (4, 11) => {
+                if secs(2) {
+                    self.t_state("  về trang chủ rồi quay lại (cần có icon)");
+                    self.set_zoom(1.0);
+                    next = true;
+                }
+            }
+            (4, 12) => {
+                if secs(2) {
+                    // lăn chuột kèm Ctrl thật: gửi thẳng cho cửa sổ vẽ trang của Chromium
+                    let w = self.cur().map(|t| find_render(t.host)).unwrap_or_default();
+                    let mut r = RECT::default();
+                    unsafe {
+                        let _ = GetWindowRect(w, &mut r);
+                        for _ in 0..2 {
+                            let _ = PostMessageW(Some(w), WM_MOUSEWHEEL, WPARAM((120usize << 16) | 0x0008), LPARAM((((r.top + 200) << 16) | ((r.left + 200) & 0xffff)) as isize));
+                        }
+                    }
+                    log(&format!("lăn chuột kèm Ctrl: tìm thấy cửa sổ vẽ trang = {}", !w.is_invalid()));
+                    next = true;
+                }
+            }
+            (4, 13) => {
+                if secs(2) {
+                    log(&format!("  mức phóng thật {} và mức đã nhớ {} (cần bằng nhau, lớn hơn 1)", zf(self), self.zooms.get("github.com", 1.0)));
+                    self.set_zoom(1.0);
+                    self.t_ui(json!({"t":"set","k":"theme","v":"dark"}));
+                    self.t_ui(json!({"t":"panel","v":"settings"}));
+                    next = true;
+                }
+            }
+            (4, 14) => {
+                if secs(2) {
+                    shot(hwnd, "q14-toi");
+                    self.t_ui(json!({"t":"set","k":"theme","v":"system"}));
+                    self.t_ui(json!({"t":"side","url":"https://chat.zalo.me/"}));
+                    next = true;
+                }
+            }
+            (4, 15) => {
+                if secs(14) {
+                    let v: Vec<_> = self.side.iter().map(|s| { let mut f = 0.0; if let Some(c) = &s.ctl { unsafe { let _ = c.ZoomFactor(&mut f); } } (s.key.clone(), f) }).collect();
+                    log(&format!("Zalo tự co cho vừa cột: {v:?}"));
+                    if let Some(w) = self.side.first().and_then(|s| s.wv.clone()) {
+                        view::eval(&w, "[document.scrollingElement.scrollWidth,document.scrollingElement.clientWidth].join()", |r| log(&format!("  rộng trang, rộng khung: {r}")));
+                    }
+                    shot(hwnd, "q15-zalo");
+                    next = true;
+                }
+            }
+            (4, 16) => {
+                if secs(2) {
+                    let _ = std::fs::remove_file(&stage_file);
+                    log("===== xong");
+                    self.on_close(true);
+                    next = true;
+                }
+            }
+            // ---- vòng 10: hồ sơ mới tinh, không có tiện ích nào, xem chặn quảng cáo có tự chạy không
+            (5, 1) => {
+                log(&format!("tiện ích trong hồ sơ: {:?} chặn quảng cáo={} danh sách lừa đảo={:?}", self.sh.ext_ids.borrow(), self.cfg.adblock, self.sh.scam.borrow().as_ref().map(|l| l.len())));
+                self.t_nav("https://vnexpress.net/");
+                next = true;
+            }
+            (5, 2) | (5, 3) | (5, 4) => {
+                if loaded(30) && secs(12) {
+                    let i = self.test.step;
+                    self.t_state("trang có quảng cáo (số chặn phải lớn hơn 0)");
+                    self.t_eval("khung quảng cáo còn hiện", "[...document.querySelectorAll('iframe,ins,[id*=ads],[class*=banner]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>100&&r.height>50&&getComputedStyle(e).visibility!=='hidden'}).map(e=>e.tagName+'#'+e.id+'.'+(e.className||'')+' '+(e.src||'').slice(0,60)).slice(0,8).join(' | ')");
+                    shot(hwnd, ["r2-vnexpress", "r3-youtube", "r4-24h"][i - 2]);
+                    self.t_nav(["https://www.youtube.com/watch?v=jNQXAC9IVRw", "https://www.24h.com.vn/", "https://example.com/"][i - 2]);
+                    next = true;
+                }
+            }
+            (5, 5) => {
+                if loaded(15) {
+                    self.t_eval("gắn bảng cookie mẫu", "(()=>{for(const [k,v] of [['id','onetrust-consent-sdk'],['id','cookie-banner'],['id','cookie-notice-bar'],['id','binh-thuong']]){const d=document.createElement('div');d.setAttribute(k,v);d.textContent=v;document.body.append(d)}return 1})()");
+                    let a = self.active;
+                    self.sh.push(Ev::Collect(a));
+                    next = true;
+                }
+            }
+            (5, 6) => {
+                if secs(2) {
+                    self.t_eval("kiểu hiển thị (cái cuối phải là block)", "['#onetrust-consent-sdk','#cookie-banner','#cookie-notice-bar','#binh-thuong'].map(q=>getComputedStyle(document.querySelector(q)).display).join()");
+                    self.sh.hide_cookies.set(false);
+                    self.t_ui(json!({"t":"reload"}));
+                    next = true;
+                }
+            }
+            (5, 7) => {
+                if secs(4) {
+                    log(&format!("tổng đã chặn: {}", self.sh.blocked_total.get()));
                     log("===== xong");
                     self.on_close(true);
                     next = true;

@@ -136,8 +136,16 @@ impl App {
             t.title = gs(|p| unsafe { wv.DocumentTitle(p) });
         }
         t.show = Show::Web;
+        self.refresh_icon(id);
         self.select(id);
         true
+    }
+
+    /// Trang cũ hiện lại mà không nạp lại thì WebView2 không báo biểu tượng lần nữa, nên phải tự hỏi.
+    pub(super) fn refresh_icon(&self, id: u32) {
+        if let Some(wv) = self.tabs.iter().find(|t| t.id == id).and_then(|t| t.wv.as_ref()) {
+            view::fetch_icon(&self.sh, id, wv);
+        }
     }
 
     /// Mở tab đầu tiên khi khởi động mà không có tab nào để khôi phục.
