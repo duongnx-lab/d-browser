@@ -1,14 +1,18 @@
 //! Phần lõi không phụ thuộc giao diện: chạy và kiểm thử được trên mọi hệ điều hành.
 pub mod aria;
+pub mod backup;
 pub mod config;
 pub mod doh;
 pub mod ext;
+pub mod groups;
 pub mod guard;
 pub mod history;
+pub mod keywords;
 pub mod lang;
 pub mod launch;
 pub mod marks;
 pub mod net;
+pub mod reader;
 pub mod selfup;
 pub mod session;
 pub mod start;
@@ -37,6 +41,11 @@ pub enum CoreEv {
     Torrent(Result<Vec<u8>, String>),
     ExtFolder(String),
     NewVersion(selfup::Ready),
+    /// Đã ghi xong bản sao lưu.
+    BackupSaved(Result<String, String>),
+    /// File sao lưu người dùng vừa chọn, chưa giải mã.
+    BackupPicked(Result<Vec<u8>, String>),
+    BackupOpened(Result<Box<backup::Data>, String>),
     Hello { ok: bool, enable: bool },
     History(Box<history::History>),
     /// Dấu trang nhập từ nơi khác.

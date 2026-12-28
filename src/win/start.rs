@@ -167,7 +167,7 @@ impl App {
         self.zoom_same(&host);
     }
     /// Các tab khác cùng trang đổi theo.
-    fn zoom_same(&mut self, host: &str) {
+    pub(super) fn zoom_same(&mut self, host: &str) {
         let ids: Vec<u32> = self.tabs.iter().filter(|t| host.is_empty() || urls::host(&t.url) == host).map(|t| t.id).collect();
         for id in ids {
             self.apply_zoom(id);

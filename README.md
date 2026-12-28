@@ -19,6 +19,7 @@ Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll`
 | Ctrl+J / Ctrl+D | Bảng tải xuống / lưu dấu trang |
 | Ctrl + / Ctrl − / Ctrl 0 | Phóng to / thu nhỏ / về mức mặc định |
 | Alt+Home | Trang chủ |
+| F9 | Bật, tắt chế độ đọc |
 | Ctrl+H / Ctrl+Shift+O / Ctrl+Shift+B | Lịch sử / quản lý dấu trang / ẩn hiện thanh dấu trang |
 | Ctrl+F, Ctrl+P, F5, F11 | Tìm, in, tải lại, toàn màn hình |
 
@@ -54,6 +55,11 @@ Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll`
 
 ## Tab, dấu trang, dịch, chụp
 
+- Nhóm tab có tên và màu: chuột phải vào tab, chọn Thêm vào nhóm mới. Bấm nhãn nhóm để gập, chuột phải vào nhãn để đổi tên, đổi màu. Nhóm được nhớ khi mở lại.
+- Tab nằm ở hàng ngang phía trên, ở cột bên trái, hoặc cột hẹp chỉ có biểu tượng.
+- Chế độ đọc (F9 hoặc nút cuốn sách ở thanh địa chỉ): chỉ giữ chữ và ảnh của bài, chỉnh được cỡ chữ, kiểu chữ, bề rộng, màu nền.
+- Từ khoá tìm nhanh ở thanh địa chỉ: `yt` YouTube, `tv` Thư viện Pháp luật, `wiki`, `map`, `img`, `gt` Google Dịch, `sp` Shopee, `gh` GitHub. Thêm, sửa, xoá trong cài đặt.
+- Sao lưu dấu trang, cài đặt, từ khoá, mức thu phóng và ảnh nền ra một file có mật khẩu (Argon2id và XChaCha20-Poly1305). Không gồm mật khẩu đã lưu, lịch sử, tiện ích, mã khoá, proxy. Quên mật khẩu thì không mở lại được.
 - Mở lại các tab lần trước, kể cả khi máy tắt đột ngột; trang chỉ nạp khi bấm vào tab. Tab lâu không xem thì ngủ để giảm RAM.
 - Chuột phải vào tab: ghim, tắt tiếng, nhân đôi, đóng các tab khác.
 - Dịch trang sang 87 ngôn ngữ bằng Google Dịch. Google nhận địa chỉ trang rồi tự tải để dịch, nên trang cần đăng nhập không dịch được.
@@ -89,4 +95,4 @@ Phát hành bản mới: tăng số phiên bản trong `Cargo.toml` và `assets/
 
 ## Giấy phép
 
-Mã nguồn theo GPL-3.0-or-later vì có nhúng scriptlet của uBlock Origin (GPL-3.0). Các thành phần khác: adblock-rust (MPL-2.0), danh sách EasyList (GPL-3.0 / CC BY-SA 3.0), ABPVN (GPL-3.0), aria2 (GPL-2.0), yt-dlp (Unlicense), FFmpeg (GPL), Deno (MIT). aria2, yt-dlp, FFmpeg và Deno chạy như chương trình riêng.
+Mã nguồn theo GPL-3.0-or-later vì có nhúng scriptlet của uBlock Origin (GPL-3.0). Các thành phần khác: adblock-rust (MPL-2.0), danh sách EasyList (GPL-3.0 / CC BY-SA 3.0), ABPVN (GPL-3.0), Mozilla Readability (Apache-2.0), aria2 (GPL-2.0), yt-dlp (Unlicense), FFmpeg (GPL), Deno (MIT). aria2, yt-dlp, FFmpeg và Deno chạy như chương trình riêng.

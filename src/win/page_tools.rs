@@ -250,6 +250,7 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
         let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };
         let mut t = self.tabs.remove(i);
         t.pinned = on;
+        t.group = 0;
         // tab ghim luôn nằm đầu hàng
         let at = self.tabs.iter().filter(|t| t.pinned).count();
         self.tabs.insert(at, t);
@@ -262,6 +263,7 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
         let pins = self.tabs.iter().filter(|t| t.pinned).count();
         let to = if t.pinned { to.min(pins) } else { to.clamp(pins, self.tabs.len()) };
         self.tabs.insert(to, t);
+        self.settle_tab(id);
         self.sh.dirty.set(true);
     }
 
@@ -343,9 +345,15 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
             None,
             m("Mở lại tab vừa đóng", TabCmd::Reopen, !self.closed.is_empty()),
         ]
+        .into_iter()
+        .chain(self.group_menu(id))
+        .collect()
     }
 
     pub(super) fn tab_cmd(&mut self, id: u32, cmd: usize) {
+        if self.group_cmd(id, cmd) {
+            return;
+        }
         let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };
         let (pinned, muted, url) = (self.tabs[i].pinned, self.tabs[i].muted, self.tabs[i].url.clone());
         let is = |c: TabCmd| cmd == c as usize;

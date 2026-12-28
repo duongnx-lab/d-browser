@@ -62,6 +62,10 @@ pub struct Settings {
     pub start_stat: bool,
     /// Mức thu phóng mặc định.
     pub zoom: f64,
+    /// Chỗ đặt tab: "top" | "side" (cột bên trái) | "icons" (cột hẹp chỉ có biểu tượng)
+    pub tabs_at: String,
+    pub keywords: Vec<super::keywords::Keyword>,
+    pub reader: super::reader::Look,
     /// Đợt cài đặt; file của bản cũ không có mục này nên đọc ra 0.
     #[serde(default)]
     pub rev: u32,
@@ -106,6 +110,9 @@ impl Default for Settings {
             start_marks: true,
             start_stat: true,
             zoom: 1.0,
+            tabs_at: "top".into(),
+            keywords: super::keywords::defaults(),
+            reader: Default::default(),
             rev: 2,
             maximized: false,
             size: (1280, 820),

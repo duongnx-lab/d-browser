@@ -141,6 +141,7 @@ pub enum Pick {
     Ext,
     Torrent,
     Marks,
+    Backup,
 }
 
 /// Hộp thoại chọn file/thư mục chạy ở luồng riêng để không chặn giao diện.
@@ -151,7 +152,7 @@ pub fn pick(what: Pick, bus: Bus, start: String) {
         }
         let r = (|| -> windows::core::Result<String> {
             let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
-            let folder = if matches!(what, Pick::Torrent | Pick::Marks) { FILEOPENDIALOGOPTIONS(0) } else { FOS_PICKFOLDERS };
+            let folder = if matches!(what, Pick::Torrent | Pick::Marks | Pick::Backup) { FILEOPENDIALOGOPTIONS(0) } else { FOS_PICKFOLDERS };
             d.SetOptions(d.GetOptions()? | folder | FOS_FORCEFILESYSTEM)?;
             match what {
                 Pick::Downloads => d.SetTitle(&hs(&lang::tr("Chọn thư mục lưu file tải về")))?,
@@ -161,6 +162,10 @@ pub fn pick(what: Pick, bus: Bus, start: String) {
                     d.SetFileTypes(&[Common::COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: w!("*.html;*.htm") }])?;
                 }
                 Pick::Ext => d.SetTitle(&hs(&lang::tr("Chọn thư mục tiện ích (có file manifest.json)")))?,
+                Pick::Backup => {
+                    d.SetTitle(&hs(&lang::tr("Chọn file sao lưu (.dbbak)")))?;
+                    d.SetFileTypes(&[Common::COMDLG_FILTERSPEC { pszName: w!("D-Browser"), pszSpec: w!("*.dbbak") }])?;
+                }
                 Pick::Torrent => {
                     d.SetTitle(&hs(&lang::tr("Chọn file .torrent")))?;
                     d.SetFileTypes(&[Common::COMDLG_FILTERSPEC { pszName: w!("File torrent"), pszSpec: w!("*.torrent") }])?;
@@ -181,6 +186,7 @@ pub fn pick(what: Pick, bus: Bus, start: String) {
                     Pick::Downloads => CoreEv::Folder(s),
                     Pick::Ext => CoreEv::ExtFolder(s),
                     Pick::Marks => CoreEv::Marks(std::fs::read(&s).map(|b| crate::core::marks::from_html(&String::from_utf8_lossy(&b))).map_err(|e| e.to_string())),
+                    Pick::Backup => CoreEv::BackupPicked(std::fs::read(&s).map_err(|e| e.to_string())),
                     Pick::Torrent => CoreEv::Torrent(std::fs::read(&s).map_err(|e| e.to_string())),
                 });
             }

@@ -20,6 +20,11 @@ impl App {
         }
         let saved = s.take();
         let n = saved.tabs.len();
+        let shift = self.next_group;
+        for g in &saved.groups {
+            self.next_group = self.next_group.max(g.id + shift);
+        }
+        self.groups.extend(saved.groups.into_iter().map(|g| crate::core::groups::Group { id: g.id + shift, ..g }));
         let mut ids = vec![];
         for t in saved.tabs.into_iter().take(200) {
             if !self.sh.can_open(&t.url) {
@@ -31,6 +36,7 @@ impl App {
                 x.url = t.url;
                 x.title = t.title;
                 x.pinned = t.pinned;
+                x.group = if t.group > 0 && !t.pinned { t.group + shift } else { 0 };
                 x.show = Show::Web;
                 ids.push(id);
             }
@@ -50,9 +56,10 @@ impl App {
                 if t.id == self.active {
                     out.active = out.tabs.len();
                 }
-                out.tabs.push(SavedTab { url: t.url.clone(), title: t.title.clone(), pinned: t.pinned });
+                out.tabs.push(SavedTab { url: t.url.clone(), title: t.title.clone(), pinned: t.pinned, group: t.group });
             }
         }
+        out.groups = self.groups.iter().filter(|g| out.tabs.iter().any(|t| t.group == g.id)).cloned().collect();
         s.save(out);
     }
 
@@ -86,6 +93,11 @@ impl App {
         let tabs: Vec<_> = self.tabs.iter().filter(|t| t.id != self.active && urls::is_web(&t.url)).map(|t| (t.url.clone(), t.title.clone())).collect();
         let none = crate::core::history::History::default();
         let items = self.hist.as_deref().unwrap_or(&none).suggest(q, &marks, &tabs, 7);
+        let mut items = json!(items);
+        if let (Some((k, what, url)), Some(v)) = (crate::core::keywords::expand(&self.cfg.keywords, q), items.as_array_mut()) {
+            v.insert(0, json!({"kind": "find", "title": q.trim(), "url": urls::search(q.trim(), &self.cfg.engine)}));
+            v.insert(0, json!({"kind": "kw", "title": what, "name": k.name, "url": url}));
+        }
         self.post(json!({"t": "sug", "q": q, "items": items}));
     }
 

@@ -8,6 +8,7 @@ mod page_tools;
 mod pages;
 mod secure;
 mod start;
+mod workspace;
 #[cfg(feature = "selftest")]
 mod selftest;
 mod view;
@@ -83,6 +84,8 @@ pub enum Ev {
     Audio(u32, bool),
     Sleep(u32),
     Zoom(u32),
+    Readable(u32, bool),
+    Reader(u32, bool),
     TabCmd(u32, usize),
     VideoButton(u32),
     OpenUrl(String),

@@ -18,7 +18,7 @@ pub fn dir() -> std::path::PathBuf {
 
 pub fn log(s: &str) {
     let _ = std::fs::create_dir_all(dir());
-    let name = if std::env::args().any(|a| a == "--private") { "an-danh-4.txt" } else { "ket-qua-6.txt" };
+    let name = if std::env::args().any(|a| a == "--private") { "an-danh-4.txt" } else { "ket-qua-7.txt" };
     if let Ok(mut f) = std::fs::File::options().create(true).append(true).open(dir().join(name)) {
         let _ = writeln!(f, "{s}");
     }
@@ -292,14 +292,120 @@ impl App {
                     self.t_state("mở trang chủ khi khởi động (cần example.org)");
                     self.t_eval("ngôn ngữ của trang", "navigator.language");
                     shot(hwnd, "h1-trangchu");
-                    let _ = std::fs::remove_file(&stage_file);
                     self.t_ui(json!({"t":"set","k":"ui","v":"vi"}));
-                    self.t_ui(json!({"t":"set","k":"startup","v":"restore"}));
                     next = true;
                 }
             }
             (2, 2) => {
+                if self.ui_ready && secs(4) {
+                    let a = self.active;
+                    self.t_ui(json!({"t":"open","url":"https://example.com/"}));
+                    let b = self.active;
+                    self.t_ui(json!({"t":"open","url":WIKI}));
+                    self.tab_cmd(a, 100);
+                    let g = self.gedit;
+                    self.t_ui(json!({"t":"gset","g":g,"name":"Dự toán","color":4}));
+                    self.tab_cmd(b, 1000 + g as usize);
+                    log(&format!("nhóm: {:?} các tab (id, nhóm) {:?}", self.groups, self.tabs.iter().map(|t| (t.id, t.group)).collect::<Vec<_>>()));
+                    next = true;
+                }
+            }
+            (2, 3) => {
+                if loaded(25) {
+                    shot(hwnd, "k3-nhom");
+                    let g = self.gedit;
+                    self.t_ui(json!({"t":"gfold","g":g}));
+                    self.t_ui(json!({"t":"panel","v":""}));
+                    self.t_ui(json!({"t":"set","k":"tabsat","v":"side"}));
+                    next = true;
+                }
+            }
+            (2, 4) => {
+                if secs(2) {
+                    let r = self.cur().map(|t| { let mut r = windows::Win32::Foundation::RECT::default(); unsafe { let _ = GetWindowRect(t.host, &mut r); } let mut w = r; unsafe { let _ = GetWindowRect(hwnd, &mut w); } (r.left - w.left, r.top - w.top, r.right - r.left) });
+                    log(&format!("tab dọc: vùng trang (trái, trên, rộng) = {r:?}, gập={}", self.groups.first().is_some_and(|g| g.fold)));
+                    shot(hwnd, "k4-doc");
+                    log(&format!("trang Wikipedia đọc được: {}", self.cur().is_some_and(|t| t.readable)));
+                    self.t_ui(json!({"t":"set","k":"tabsat","v":"icons"}));
+                    self.t_ui(json!({"t":"reader"}));
+                    next = true;
+                }
+            }
+            (2, 5) => {
+                if secs(4) {
+                    log(&format!("chế độ đọc bật: {}", self.cur().is_some_and(|t| t.reader)));
+                    self.t_eval("trang gốc đã ẩn, chiều cao bài", "[getComputedStyle(document.body).display,document.documentElement.scrollHeight].join()");
+                    shot(hwnd, "k5-doc");
+                    self.t_ui(json!({"t":"rlook","k":"theme","v":"sepia"}));
+                    self.t_ui(json!({"t":"rlook","k":"size","v":24}));
+                    self.t_ui(json!({"t":"panel","v":"reader"}));
+                    next = true;
+                }
+            }
+            (2, 6) => {
+                if secs(2) {
+                    shot(hwnd, "k6-nau");
+                    self.t_ui(json!({"t":"reader"}));
+                    self.t_ui(json!({"t":"set","k":"tabsat","v":"top"}));
+                    self.t_nav("wiki Hải Phòng");
+                    next = true;
+                }
+            }
+            (2, 7) => {
+                if loaded(25) {
+                    self.t_state("từ khoá wiki");
+                    self.t_nav("tv định mức xây dựng");
+                    next = true;
+                }
+            }
+            (2, 8) => {
+                if loaded(25) {
+                    self.t_state("từ khoá tv");
+                    shot(hwnd, "k8-tv");
+                    for f in std::fs::read_dir(self.dl_dir()).into_iter().flatten().flatten().filter(|f| f.file_name().to_string_lossy().ends_with(".dbbak")) {
+                        let _ = std::fs::remove_file(f.path());
+                    }
+                    self.t_ui(json!({"t":"set","k":"theme","v":"dark"}));
+                    self.t_ui(json!({"t":"backup","pw":"mat khau thu","day":"2026-01-01"}));
+                    next = true;
+                }
+            }
+            (2, 9) => {
+                let f = self.dl_dir().join("D-Browser-sao-luu-2026-01-01.dbbak");
+                if (f.exists() && secs(1)) || secs(15) {
+                    log(&format!("file sao lưu: {:?} byte", std::fs::metadata(&f).map(|m| m.len()).ok()));
+                    self.bk_file = std::fs::read(&f).ok();
+                    self.t_ui(json!({"t":"set","k":"theme","v":"light"}));
+                    self.t_ui(json!({"t":"unmark","url":"https://github.com/"}));
+                    self.t_ui(json!({"t":"bkopen","pw":"mat khau thu"}));
+                    next = true;
+                }
+            }
+            (2, 10) => {
+                if self.bk.is_some() || secs(15) {
+                    log(&format!("  mở lại được file: {}", self.bk.is_some()));
+                    self.t_ui(json!({"t":"bkapply","replace":false}));
+                    log(&format!("  khôi phục: giao diện={} có lại github={}", self.cfg.theme, self.marks.iter().any(|m| m.url == "https://github.com/")));
+                    next = true;
+                }
+            }
+            (2, 11) => {
+                if (self.ui_ready && secs(3)) || secs(12) {
+                    self.t_ui(json!({"t":"set","k":"theme","v":"system"}));
+                    self.t_ui(json!({"t":"set","k":"startup","v":"restore"}));
+                    self.set_zoom(1.0);
+                    set_stage(3);
+                    // mở lại thật sự, để thử khôi phục nhóm tab
+                    window::RELAUNCH.with(|r| r.set(true));
+                    self.on_close(true);
+                    next = true;
+                }
+            }
+            (3, 1) => {
                 if secs(3) {
+                    log(&format!("sau khi mở lại: nhóm {:?} các tab (nhóm, url) {:?}", self.groups, self.tabs.iter().map(|t| (t.group, t.url.chars().take(40).collect::<String>())).collect::<Vec<_>>()));
+                    shot(hwnd, "l1-khoiphuc");
+                    let _ = std::fs::remove_file(&stage_file);
                     log("===== xong");
                     self.on_close(true);
                     next = true;

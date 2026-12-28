@@ -19,6 +19,10 @@ const BAR: i32 = 88;
 const PANEL: i32 = 380;
 const MARKS_BAR: i32 = 34;
 const ASK: i32 = 48;
+/// Khi tab nằm ở cột bên trái: thanh công cụ lên sát mép trên, cột rộng SIDE hoặc chỉ còn biểu tượng.
+const BAR_SIDE: i32 = 46;
+const SIDE: i32 = 232;
+const SIDE_ICONS: i32 = 52;
 /// Bảng rộng hơn khi đang hiện cửa sổ của tiện ích; HEAD là chiều cao dòng tiêu đề bảng.
 const PANEL_EXT: i32 = 440;
 const HEAD: i32 = 54;
@@ -48,6 +52,9 @@ pub(super) struct Tab {
     pub(super) from_popup: bool,
     /// Trang web đang được giữ bên dưới trang khởi động.
     pub(super) parked: bool,
+    pub(super) group: u32,
+    pub(super) reader: bool,
+    pub(super) readable: bool,
     pub(super) zoom_hold: Instant,
     pub(super) pinned: bool,
     pub(super) muted: bool,
@@ -143,6 +150,14 @@ pub struct App {
     pub(super) closed: Vec<String>,
     pub(super) marks: Vec<marks::Bookmark>,
     pub(super) panel: String,
+    pub(super) groups: Vec<crate::core::groups::Group>,
+    pub(super) next_group: u32,
+    /// Nhóm đang sửa trong bảng bên.
+    pub(super) gedit: u32,
+    pub(super) bk_file: Option<Vec<u8>>,
+    pub(super) bk: Option<Box<crate::core::backup::Data>>,
+    /// Thông báo cần hiện sau khi khung giao diện nạp lại.
+    pub(super) after_ui: Option<String>,
     pub(super) zooms: crate::core::zoom::Zooms,
     pub(super) favs: crate::core::start::Icons,
     pub(super) dls: Vec<Dl>,
@@ -187,7 +202,7 @@ pub fn is_shortcut(vk: u32, ctrl: bool, shift: bool, alt: bool, chrome: bool) ->
                 || (chrome && c == 'R')
         }
         (false, true) => c == 'D' || vk == VK_HOME.0 as u32 || (chrome && (vk == VK_LEFT.0 as u32 || vk == VK_RIGHT.0 as u32)),
-        (false, false) => vk == VK_F11.0 as u32 || vk == VK_F6.0 as u32 || (chrome && vk == VK_F5.0 as u32),
+        (false, false) => vk == VK_F11.0 as u32 || vk == VK_F9.0 as u32 || vk == VK_F6.0 as u32 || (chrome && vk == VK_F5.0 as u32),
         _ => false,
     }
 }
@@ -231,6 +246,7 @@ impl App {
         *sh.off.borrow_mut() = cfg.adblock_off.iter().cloned().collect();
         shield::start(dir.join("shield"), bus.clone(), false);
         let mut a = App {
+            groups: vec![], next_group: 0, gedit: 0, bk_file: None, bk: None, after_ui: None,
             zooms: crate::core::zoom::Zooms::open(dir.join("zoom.json"), sh.private.get()),
             favs: start::load_icons(),
             marks: config::load(&pages::marks_path()),
@@ -263,6 +279,7 @@ impl App {
 
     pub fn flush(&mut self) {
         if self.ui_ready && self.sh.dirty.replace(false) {
+            self.sweep_groups();
             self.push_state();
         }
     }
@@ -302,7 +319,7 @@ impl App {
         let s = &self.cfg;
         let mut st = json!({
             "t": "state",
-            "tabs": self.tabs.iter().map(|t| json!({"id":t.id,"title":t.title,"loading":t.loading,"url":t.url,"pin":t.pinned,"mute":t.muted,"audio":t.audio,"asleep":t.wv.is_none() && !t.creating && !t.url.is_empty() && t.show == Show::Web})).collect::<Vec<_>>(),
+            "tabs": self.tabs.iter().map(|t| json!({"id":t.id,"title":t.title,"loading":t.loading,"url":t.url,"pin":t.pinned,"mute":t.muted,"g":t.group,"audio":t.audio,"asleep":t.wv.is_none() && !t.creating && !t.url.is_empty() && t.show == Show::Web})).collect::<Vec<_>>(),
             "active": self.active, "url": url, "back": back, "fwd": fwd,
             "show": match t.map(|t| &t.show) { Some(Show::Web) => "web", Some(Show::HttpWarn(_)) => "httpwarn", Some(Show::Crash) => "crash", _ => "newtab" },
             "warnHost": match t.map(|t| &t.show) { Some(Show::HttpWarn(u)) => urls::host(u), _ => String::new() },
@@ -322,6 +339,9 @@ impl App {
             "version": env!("CARGO_PKG_VERSION"),
         });
         if let (Some(a), Value::Object(b)) = (st.as_object_mut(), self.extra_state(&url)) {
+            a.extend(b);
+        }
+        if let (Some(a), Value::Object(b)) = (st.as_object_mut(), self.work_state()) {
             a.extend(b);
         }
         if let (Some(a), Value::Object(b)) = (st.as_object_mut(), self.start_state()) {
@@ -385,6 +405,13 @@ impl App {
                 }
                 self.dirty();
             }
+            Ev::Readable(id, v) => {
+                if let Some(t) = self.tab(id) {
+                    t.readable = v;
+                }
+                self.dirty();
+            }
+            Ev::Reader(id, v) => self.on_reader(id, v),
             Ev::Zoom(id) => self.on_zoom(id),
             Ev::Sleep(id) => self.sleep_tab(id),
             Ev::TabCmd(id, c) => self.tab_cmd(id, c),
@@ -428,6 +455,11 @@ impl App {
                 self.drop_asks(id);
                 if let Some(t) = self.tab(id) {
                     t.upgraded = None;
+                    (t.reader, t.readable) = (false, false);
+                }
+                if id == self.active && self.panel == "reader" {
+                    self.panel.clear();
+                    self.layout();
                 }
                 self.apply_zoom(id);
             }
@@ -461,6 +493,7 @@ impl App {
                 }
                 t.loading = false;
                 if ok {
+                    self.check_reader(id);
                     self.visit(id);
                 }
                 let Some(t) = self.tab(id) else { return };
@@ -660,7 +693,9 @@ impl App {
                 let _ = c.SetBounds(RECT { left: 0, top: 0, right: w, bottom: h - gap });
             }
         }
-        let bar = px(BAR + if self.cfg.bar { MARKS_BAR } else { 0 });
+        let side = match self.cfg.tabs_at.as_str() { "side" => SIDE, "icons" => SIDE_ICONS, _ => 0 };
+        let left = if self.fullscreen { 0 } else { px(side) };
+        let bar = px(if side > 0 { BAR_SIDE } else { BAR } + if self.cfg.bar { MARKS_BAR } else { 0 });
         let (top, right) = if self.fullscreen {
             (0, w)
         } else if self.panel.is_empty() {
@@ -685,14 +720,14 @@ impl App {
             }
         }
         for t in &self.tabs {
-            let vis = !self.locked && t.id == self.active && t.show == Show::Web && t.ctl.is_some() && right > px(120);
+            let vis = !self.locked && t.id == self.active && t.show == Show::Web && t.ctl.is_some() && right - left > px(120);
             if vis {
-                place(t.host, 0, top + if self.fullscreen { 0 } else { px(self.drop) }, right, h - top, HWND_TOP);
+                place(t.host, left, top + if self.fullscreen { 0 } else { px(self.drop) }, right - left, h - top, HWND_TOP);
             }
             if let Some(c) = &t.ctl {
                 unsafe {
                     if vis {
-                        let _ = c.SetBounds(RECT { left: 0, top: 0, right, bottom: (h - top).max(0) });
+                        let _ = c.SetBounds(RECT { left: 0, top: 0, right: right - left, bottom: (h - top).max(0) });
                     }
                     let _ = c.SetIsVisible(vis);
                     if let Some(w) = t.wv.as_ref().and_then(|w| w.cast::<ICoreWebView2_19>().ok()) {
@@ -771,10 +806,13 @@ impl App {
             id,
             host: window::child(self.sh.hwnd.get()),
             ctl: None, wv: None, creating: false, url: String::new(), title: String::new(), icon: String::new(), loading: false,
-            show: Show::NewTab, upgraded: None, from_popup: false, parked: false, zoom_hold: Instant::now(), pinned: false, muted: false, audio: false, hidden: Instant::now(), up_log: vec![], collect_at: vec![],
+            show: Show::NewTab, upgraded: None, from_popup: false, parked: false, group: 0, reader: false, readable: false, zoom_hold: Instant::now(), pinned: false, muted: false, audio: false, hidden: Instant::now(), up_log: vec![], collect_at: vec![],
         };
         let at = after.and_then(|a| self.tabs.iter().position(|t| t.id == a)).map(|i| i + 1).unwrap_or(self.tabs.len());
         self.tabs.insert(at, t);
+        if at > 0 && after.is_some() {
+            self.tabs[at].group = self.tabs[at - 1].group;
+        }
         if !background || self.tabs.len() == 1 {
             self.select(id);
         }
@@ -794,6 +832,10 @@ impl App {
             }
             self.active = id;
             self.video = Value::Null;
+        }
+        let g = self.cur().map(|t| t.group).unwrap_or(0);
+        if let Some(x) = self.groups.iter_mut().find(|x| x.id == g) {
+            x.fold = false;
         }
         self.drop = 0;
         self.layout();
@@ -831,7 +873,10 @@ impl App {
             return;
         }
         if id == self.active {
-            let next = self.tabs[i.min(self.tabs.len() - 1)].id;
+            // ưu tiên tab liền kề đang hiện, đừng tự mở bung một nhóm đang gập
+            let i = i.min(self.tabs.len() - 1);
+            let next = (0..self.tabs.len()).filter(|j| !self.folded(self.tabs[*j].group)).min_by_key(|j| (j.abs_diff(i), *j < i)).unwrap_or(i);
+            let next = self.tabs[next].id;
             self.set_fullscreen(false);
             self.select(next);
         }
@@ -970,7 +1015,7 @@ impl App {
         if self.locked && !matches!(cmd, "ready" | "unlock" | "hello" | "min" | "max" | "exit" | "drag" | "color" | "keepopen") {
             return;
         }
-        if self.on_secure_msg(v) || self.on_start_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) {
+        if self.on_secure_msg(v) || self.on_start_msg(v) || self.on_work_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) {
             return;
         }
         match v["t"].as_str().unwrap_or("") {
@@ -982,10 +1027,13 @@ impl App {
                 self.dirty();
                 self.push_dls();
                 self.resend();
+                if let Some(m) = self.after_ui.take() {
+                    self.toast(&m);
+                }
             }
             "nav" if urls::is_magnet(s("v").trim()) => self.add_magnet(s("v").trim()),
             "nav" => {
-                if let Some(u) = urls::resolve(&s("v"), &self.cfg.engine) {
+                if let Some(u) = crate::core::keywords::expand(&self.cfg.keywords, &s("v")).map(|x| x.2).or_else(|| urls::resolve(&s("v"), &self.cfg.engine)) {
                     self.go(self.active, u);
                 }
             }
@@ -1190,6 +1238,7 @@ impl App {
                     self.cfg.engine = e.into();
                 }
             }
+            "tabsat" => return self.set_tabs_at(v.as_str().unwrap_or("")),
             _ if self.set_look(k, v) => {}
             _ => return,
         }
@@ -1204,10 +1253,9 @@ impl App {
         let c = char::from_u32(vk).unwrap_or('\0');
         let wv = self.cur().and_then(|t| t.wv.clone());
         if vk == VK_TAB.0 as u32 && ctrl {
-            let n = self.tabs.len();
-            let i = self.tabs.iter().position(|t| t.id == self.active).unwrap_or(0);
-            let id = self.tabs[if shift { (i + n - 1) % n } else { (i + 1) % n }].id;
-            return self.select(id);
+            let v: Vec<u32> = self.tabs.iter().filter(|t| !self.folded(t.group)).map(|t| t.id).collect();
+            let Some(i) = v.iter().position(|t| *t == self.active) else { return };
+            return self.select(v[if shift { (i + v.len() - 1) % v.len() } else { (i + 1) % v.len() }]);
         }
         if let (true, false, Some(d)) = (ctrl, alt, zoom_key(vk)) {
             return self.zoom_step(d);
@@ -1249,6 +1297,7 @@ impl App {
                     self.select(t.id);
                 }
             }
+            _ if vk == VK_F9.0 as u32 => self.toggle_reader(),
             _ if vk == VK_F11.0 as u32 => self.set_fullscreen(!self.fullscreen),
             _ if vk == VK_F6.0 as u32 || (alt && c == 'D') => self.focus_ui(),
             _ if vk == VK_F5.0 as u32 => self.reload(),
@@ -1685,6 +1734,7 @@ impl App {
             }
             CoreEv::Hello { ok, enable } => self.on_hello(ok, enable),
             CoreEv::Marks(r) => self.on_marks(r),
+            e @ (CoreEv::BackupSaved(_) | CoreEv::BackupPicked(_) | CoreEv::BackupOpened(_)) => self.on_backup(e),
             CoreEv::Torrent(Ok(b)) => self.on_torrent_file(b),
             CoreEv::Torrent(Err(e)) => self.toast(&format!("Không lấy được file torrent: {e}")),
             CoreEv::Tool { name, pct, done, error, quiet } => {

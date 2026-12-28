@@ -11,12 +11,14 @@ pub struct SavedTab {
     pub url: String,
     pub title: String,
     pub pinned: bool,
+    pub group: u32,
 }
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Saved {
     pub tabs: Vec<SavedTab>,
     pub active: usize,
+    pub groups: Vec<super::groups::Group>,
 }
 
 pub struct Session {
@@ -80,7 +82,10 @@ impl Session {
             let s: Saved = config::load(&p);
             if !s.tabs.is_empty() {
                 out.active = out.tabs.len() + s.active.min(s.tabs.len() - 1);
-                out.tabs.extend(s.tabs);
+                // hai cửa sổ có thể dùng trùng số nhóm
+                let shift = out.groups.iter().map(|g| g.id).max().unwrap_or(0);
+                out.tabs.extend(s.tabs.into_iter().map(|t| SavedTab { group: if t.group > 0 { t.group + shift } else { 0 }, ..t }));
+                out.groups.extend(s.groups.into_iter().map(|g| super::groups::Group { id: g.id + shift, ..g }));
             }
             let _ = std::fs::remove_file(&p);
             let _ = std::fs::remove_file(self.dir.join(format!("{n}.lock")));
@@ -111,7 +116,7 @@ mod tests {
     fn restore() {
         let d = std::env::temp_dir().join(format!("ses{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let t = |u: &str| SavedTab { url: u.into(), title: u.into(), pinned: false };
+        let t = |u: &str| SavedTab { url: u.into(), title: u.into(), ..Default::default() };
         let mk = |n: &str| {
             let mut s = Session::new(d.clone());
             s.lock.take();
@@ -120,10 +125,10 @@ mod tests {
             s
         };
         let mut a = mk("1");
-        a.save(Saved { tabs: vec![t("a"), t("b")], active: 1 });
+        a.save(Saved { tabs: vec![t("a"), t("b")], active: 1, ..Default::default() });
         let mut b = mk("2");
         assert!(b.others() && b.take().tabs.is_empty(), "không được lấy tab của cửa sổ đang chạy");
-        b.save(Saved { tabs: vec![t("c")], active: 0 });
+        b.save(Saved { tabs: vec![t("c")], ..Default::default() });
         b.finish(false); // đóng một trong hai cửa sổ: bỏ luôn
         drop(a); // máy tắt đột ngột
         let c = mk("3");

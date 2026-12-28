@@ -8,7 +8,7 @@ pub const ENGINES: [(&str, &str, &str); 4] = [
     ("coccoc", "Cốc Cốc", "https://coccoc.com/search?query="),
 ];
 
-fn search(q: &str, engine: &str) -> String {
+pub fn search(q: &str, engine: &str) -> String {
     let base = ENGINES.iter().find(|e| e.0 == engine).unwrap_or(&ENGINES[0]).2;
     format!("{base}{}", url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>())
 }
