@@ -47,6 +47,24 @@ pub struct Settings {
     pub lock_hello: bool,
     /// Các trang được người dùng tắt chặn quảng cáo.
     pub adblock_off: Vec<String>,
+    /// Nút trang chủ trên thanh công cụ, và địa chỉ trang chủ (rỗng là trang khởi động của D-Browser).
+    pub home_button: bool,
+    pub home_url: String,
+    /// Khi mở ứng dụng: "restore" các tab lần trước | "start" trang khởi động | "home" trang chủ
+    pub startup: String,
+    /// "system" | "light" | "dark"
+    pub theme: String,
+    /// Ngôn ngữ hiển thị: "vi" | "en"
+    pub ui: String,
+    /// Ảnh nền: "" không dùng | "auto" theo giao diện sáng/tối | "daily" mỗi ngày một ảnh | mã ảnh
+    pub bg: String,
+    pub start_marks: bool,
+    pub start_stat: bool,
+    /// Mức thu phóng mặc định.
+    pub zoom: f64,
+    /// Đợt cài đặt; file của bản cũ không có mục này nên đọc ra 0.
+    #[serde(default)]
+    pub rev: u32,
     pub maximized: bool,
     pub size: (i32, i32),
 }
@@ -55,7 +73,7 @@ impl Default for Settings {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
         Settings {
-            engine: "duckduckgo".into(),
+            engine: "google".into(),
             download_dir: home.unwrap_or_default().join("Downloads").to_string_lossy().into(),
             adblock: true,
             https_first: true,
@@ -79,10 +97,34 @@ impl Default for Settings {
             lock_after: 0,
             lock_hello: false,
             adblock_off: vec![],
+            home_button: true,
+            home_url: String::new(),
+            startup: "restore".into(),
+            theme: "system".into(),
+            ui: "vi".into(),
+            bg: "auto".into(),
+            start_marks: true,
+            start_stat: true,
+            zoom: 1.0,
+            rev: 2,
             maximized: false,
             size: (1280, 820),
         }
     }
+}
+
+/// Đọc cài đặt và chuyển file của bản cũ sang cách lưu mới.
+pub fn settings(path: &Path) -> Settings {
+    let mut s: Settings = load(path);
+    if s.rev < 2 {
+        // trước bản 1.3 mặc định là DuckDuckGo
+        if s.engine == "duckduckgo" {
+            s.engine = "google".into();
+        }
+        s.startup = if s.restore { "restore" } else { "start" }.into();
+        s.rev = 2;
+    }
+    s
 }
 
 /// File tải dở được nhớ lại để lần mở sau tải tiếp. Không bao giờ chứa cookie.
@@ -118,4 +160,21 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn upgrade_old_settings() {
+        let p = std::env::temp_dir().join(format!("cu{}.json", std::process::id()));
+        std::fs::write(&p, r#"{"engine":"duckduckgo","restore":false,"adblock":false}"#).unwrap();
+        let s = settings(&p);
+        assert_eq!((s.engine.as_str(), s.startup.as_str(), s.adblock, s.rev), ("google", "start", false, 2));
+        // người dùng chọn lại DuckDuckGo ở bản mới thì phải được giữ
+        save(&p, &Settings { engine: "duckduckgo".into(), ..s }).unwrap();
+        assert_eq!(settings(&p).engine, "duckduckgo");
+        let _ = std::fs::remove_file(&p);
+        assert_eq!((settings(&p).engine, settings(&p).rev), ("google".into(), 2));
+    }
 }

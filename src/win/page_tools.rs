@@ -37,7 +37,7 @@ pub const VIDEO_JS: &str = r##"(()=>{if(!/^https?:$/.test(location.protocol))ret
 const make=()=>{const host=document.createElement("div");host.style.cssText="all:initial;position:fixed;z-index:2147483647;display:none";const r=host.attachShadow({mode:"closed"});
 const st=new CSSStyleSheet();st.replaceSync("button{all:initial;font:600 12px 'Segoe UI',sans-serif;color:#fff;background:#0a6b5ce6;padding:6px 11px;border-radius:14px;margin-right:5px;cursor:pointer;box-shadow:0 1px 5px #0007}button:hover{background:#0c8a76}");r.adoptedStyleSheets=[st];
 const b=(t,f)=>{const e=document.createElement("button");e.textContent=t;e.addEventListener("click",ev=>{ev.preventDefault();ev.stopPropagation();if(ev.isTrusted)f()},true);r.append(e)};
-b("Tải video",()=>{location.href="dbrowser:video"});b("Video nổi",()=>{try{document.pictureInPictureElement?document.exitPictureInPicture():(cur.disablePictureInPicture=false,cur.requestPictureInPicture())}catch(e){}});
+b("%TAI%",()=>{location.href="dbrowser:video"});b("%NOI%",()=>{try{document.pictureInPictureElement?document.exitPictureInPicture():(cur.disablePictureInPicture=false,cur.requestPictureInPicture())}catch(e){}});
 host.addEventListener("pointerenter",()=>clearTimeout(hide));host.addEventListener("pointerleave",()=>{hide=setTimeout(()=>host.style.display="none",700)});return host};
 let last=0;addEventListener("pointermove",e=>{const t=performance.now();if(t-last<120)return;last=t;
 let v;for(const x of document.elementsFromPoint(e.clientX,e.clientY))if(x.tagName==="VIDEO"){v=x;break}
@@ -99,6 +99,11 @@ fn stitch(wv: ICoreWebView2, mut st: Stitch, y: f64, back: f64, send: impl FnOnc
             }
         });
     });
+}
+
+pub fn video_js() -> String {
+    use crate::core::lang::tr;
+    VIDEO_JS.replace("%TAI%", &tr("Tải video")).replace("%NOI%", &tr("Video nổi"))
 }
 
 impl App {
@@ -323,7 +328,7 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
     pub fn tab_menu(&self, id: u32) -> Vec<Option<(HSTRING, usize, bool)>> {
         let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return vec![] };
         let t = &self.tabs[i];
-        let m = |s: &str, c: TabCmd, on: bool| Some((hs(s), c as usize, on));
+        let m = |s: &str, c: TabCmd, on: bool| Some((hs(&crate::core::lang::tr(s)), c as usize, on));
         let n = self.tabs.len();
         vec![
             m("Tải lại", TabCmd::Reload, !t.url.is_empty()),

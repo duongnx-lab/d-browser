@@ -190,9 +190,18 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
             }
         }
         keys(sh, ctl, false)?;
+        start::scheme(wv, &sh.theme.borrow());
+        let s = sh.clone();
+        ctl.add_ZoomFactorChanged(
+            &ZoomFactorChangedEventHandler::create(Box::new(move |_, _| {
+                s.push(Ev::Zoom(id));
+                Ok(())
+            })),
+            &mut tk,
+        )?;
 
         if sh.video_button.get() {
-            wv.AddScriptToExecuteOnDocumentCreated(&hs(page_tools::VIDEO_JS), None::<&ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>)?;
+            wv.AddScriptToExecuteOnDocumentCreated(&hs(&page_tools::video_js()), None::<&ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>)?;
         }
         if let Ok(w8) = wv.cast::<ICoreWebView2_8>() {
             let s = sh.clone();

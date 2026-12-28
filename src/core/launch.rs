@@ -11,23 +11,38 @@ pub struct Launch {
     /// (cổng, nhà cung cấp) khi dùng DNS mã hoá.
     pub doh: Option<(u16, String)>,
     pub proxy: Option<String>,
+    /// Ngôn ngữ của WebView2 (menu chuột phải, trang báo lỗi, ngôn ngữ gửi cho trang web).
+    pub lang: String,
+}
+
+impl Launch {
+    pub fn lang(&self) -> &'static str {
+        if self.lang == "en" { "en-US" } else { "vi" }
+    }
+    pub fn same_net(&self, o: &Launch) -> bool {
+        self.args == o.args && self.doh == o.doh && self.proxy == o.proxy
+    }
 }
 
 /// Máy trong mạng nhà không đi qua proxy.
 const BYPASS: &str = "<local>;*.local;10.0.0.0/8;172.16.0.0/12;192.168.0.0/16;169.254.0.0/16";
 
 pub fn plan(c: &config::Settings) -> Launch {
+    Launch { lang: c.ui.clone(), ..network(c) }
+}
+
+fn network(c: &config::Settings) -> Launch {
     let rtc = |p: &str| format!("--force-webrtc-ip-handling-policy={p}");
     match c.net_mode.as_str() {
         "doh" if c.doh_port > 0 => Launch {
             args: format!("{} --proxy-server=http://127.0.0.1:{} --proxy-bypass-list={BYPASS}", rtc("default_public_interface_only"), c.doh_port),
             doh: Some((c.doh_port, c.doh.clone())),
-            proxy: None,
+            ..Default::default()
         },
         "proxy" if net::clean_proxy(&c.proxy).is_some() => {
             let p = net::clean_proxy(&c.proxy).unwrap();
             // không cho WebRTC gửi UDP vòng qua proxy, nếu không sẽ lộ IP thật
-            Launch { args: format!("{} --proxy-server={p} --proxy-bypass-list={BYPASS}", rtc("disable_non_proxied_udp")), doh: None, proxy: Some(p) }
+            Launch { args: format!("{} --proxy-server={p} --proxy-bypass-list={BYPASS}", rtc("disable_non_proxied_udp")), proxy: Some(p), ..Default::default() }
         }
         _ => Launch { args: rtc("default_public_interface_only"), ..Default::default() },
     }

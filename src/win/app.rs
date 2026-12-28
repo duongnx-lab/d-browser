@@ -1,6 +1,7 @@
 //! Trạng thái và hành vi của trình duyệt: tab, tải file, tải video, cài đặt.
 use super::*;
 use super::extras::torrent_dir;
+use crate::core::lang::tr;
 use crate::core::{aria, config, ext, marks, net, shield, tools, urls, video, Bus, CoreEv};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -45,6 +46,9 @@ pub(super) struct Tab {
     /// URL http:// gốc và thời điểm vừa được nâng lên https.
     pub(super) upgraded: Option<(String, Instant)>,
     pub(super) from_popup: bool,
+    /// Trang web đang được giữ bên dưới trang khởi động.
+    pub(super) parked: bool,
+    pub(super) zoom_hold: Instant,
     pub(super) pinned: bool,
     pub(super) muted: bool,
     pub(super) audio: bool,
@@ -139,6 +143,8 @@ pub struct App {
     pub(super) closed: Vec<String>,
     pub(super) marks: Vec<marks::Bookmark>,
     pub(super) panel: String,
+    pub(super) zooms: crate::core::zoom::Zooms,
+    pub(super) favs: crate::core::start::Icons,
     pub(super) dls: Vec<Dl>,
     pub(super) waiting: HashMap<u32, DownloadReq>,
     pub(super) native_once: HashSet<String>,
@@ -158,6 +164,16 @@ pub struct App {
     pub(super) test: selftest::Test,
 }
 
+/// Ctrl cùng phím + / - / 0, cả hàng phím số bên phải.
+fn zoom_key(vk: u32) -> Option<i64> {
+    match VIRTUAL_KEY(vk as u16) {
+        VK_OEM_PLUS | VK_ADD => Some(1),
+        VK_OEM_MINUS | VK_SUBTRACT => Some(-1),
+        VK_0 | VK_NUMPAD0 => Some(0),
+        _ => None,
+    }
+}
+
 pub fn is_shortcut(vk: u32, ctrl: bool, shift: bool, alt: bool, chrome: bool) -> bool {
     let c = char::from_u32(vk).unwrap_or('\0');
     match (ctrl, alt) {
@@ -167,9 +183,10 @@ pub fn is_shortcut(vk: u32, ctrl: bool, shift: bool, alt: bool, chrome: bool) ->
                 || (shift && matches!(c, 'B' | 'O'))
                 || (!shift && (matches!(c, 'L' | 'J' | 'D' | 'H') || ('1'..='9').contains(&c)))
                 || (shift && vk == VK_DELETE.0 as u32)
+                || zoom_key(vk).is_some()
                 || (chrome && c == 'R')
         }
-        (false, true) => c == 'D' || (chrome && (vk == VK_LEFT.0 as u32 || vk == VK_RIGHT.0 as u32)),
+        (false, true) => c == 'D' || vk == VK_HOME.0 as u32 || (chrome && (vk == VK_LEFT.0 as u32 || vk == VK_RIGHT.0 as u32)),
         (false, false) => vk == VK_F11.0 as u32 || vk == VK_F6.0 as u32 || (chrome && vk == VK_F5.0 as u32),
         _ => false,
     }
@@ -205,6 +222,7 @@ impl App {
         let locked = !cfg.lock.is_empty();
         *sh.perms.borrow_mut() = secure::load_perms();
         let dir = config::data_dir();
+        *sh.theme.borrow_mut() = cfg.theme.clone();
         sh.adblock.set(cfg.adblock);
         sh.https_first.set(cfg.https_first);
         sh.video_button.set(cfg.video_button);
@@ -213,6 +231,8 @@ impl App {
         *sh.off.borrow_mut() = cfg.adblock_off.iter().cloned().collect();
         shield::start(dir.join("shield"), bus.clone(), false);
         let mut a = App {
+            zooms: crate::core::zoom::Zooms::open(dir.join("zoom.json"), sh.private.get()),
+            favs: start::load_icons(),
             marks: config::load(&pages::marks_path()),
             aria: Some(aria::Aria::new(bus.clone())),
             sh, cfg, ui_host, bus, rx, start_urls,
@@ -275,6 +295,9 @@ impl App {
                 fwd = gb(|p| wv.CanGoForward(p));
             }
         }
+        if t.is_some_and(|t| t.parked) {
+            (back, fwd) = (true, false);
+        }
         let blocked = self.sh.pages.borrow().get(&self.active).map(|p| p.blocked).unwrap_or(0);
         let s = &self.cfg;
         let mut st = json!({
@@ -292,13 +315,16 @@ impl App {
             "video": self.video, "installing": self.installing,
             "tools": tools::TOOLS.iter().map(|t| (t.name.to_string(), json!(tools::find(t.name).is_some()))).collect::<serde_json::Map<_,_>>(),
             "engines": urls::ENGINES.iter().map(|e| json!([e.0, e.1])).collect::<Vec<_>>(),
-            "cfg": {"engine":s.engine,"dir":s.download_dir,"adblock":s.adblock,"https":s.https_first,"clear":s.clear_on_exit,"accel":s.accelerate,"conns":s.connections,"pw":s.save_passwords,"forms":s.save_forms,"seed":s.seed,"restore":s.restore,"history":s.history,"bar":s.bar,"lang":s.lang,"sleep":s.sleep,"vbtn":s.video_button},
+            "cfg": {"engine":s.engine,"dir":s.download_dir,"adblock":s.adblock,"https":s.https_first,"clear":s.clear_on_exit,"accel":s.accelerate,"conns":s.connections,"pw":s.save_passwords,"forms":s.save_forms,"seed":s.seed,"history":s.history,"bar":s.bar,"lang":s.lang,"sleep":s.sleep,"vbtn":s.video_button},
             "translated": crate::core::translate::original(&url).is_some(),
             "langs": crate::core::translate::LANGS.iter().map(|l| json!([l.0, l.1, l.2])).collect::<Vec<_>>(),
             "isDefault": self.is_default,
             "version": env!("CARGO_PKG_VERSION"),
         });
         if let (Some(a), Value::Object(b)) = (st.as_object_mut(), self.extra_state(&url)) {
+            a.extend(b);
+        }
+        if let (Some(a), Value::Object(b)) = (st.as_object_mut(), self.start_state()) {
             a.extend(b);
         }
         if let (Some(a), Value::Object(b)) = (st.as_object_mut(), self.secure_state(&url)) {
@@ -318,6 +344,13 @@ impl App {
     }
 
     pub fn handle(&mut self, e: Ev) {
+        // Trang web đang được giữ dưới trang khởi động không được tự nhảy lên hay đổi tiêu đề tab
+        if let Ev::NavStart(id, _) | Ev::NavDone { id, .. } | Ev::Source(id, _) | Ev::Title(id, _) | Ev::Icon(id, _) | Ev::Upgrade { id, .. } = &e {
+            let id = *id;
+            if self.tab(id).is_some_and(|t| t.parked) {
+                return;
+            }
+        }
         match e {
             Ev::Env(Some(env)) => {
                 *self.sh.env.borrow_mut() = Some(env.clone());
@@ -352,6 +385,7 @@ impl App {
                 }
                 self.dirty();
             }
+            Ev::Zoom(id) => self.on_zoom(id),
             Ev::Sleep(id) => self.sleep_tab(id),
             Ev::TabCmd(id, c) => self.tab_cmd(id, c),
             Ev::VideoButton(id) => {
@@ -395,6 +429,7 @@ impl App {
                 if let Some(t) = self.tab(id) {
                     t.upgraded = None;
                 }
+                self.apply_zoom(id);
             }
             Ev::NavStart(id, url) => {
                 let Some(t) = self.tab(id) else { return };
@@ -475,6 +510,7 @@ impl App {
                 if let Some(t) = self.tab(id) {
                     t.icon = data.clone();
                 }
+                self.on_icon(id, &data);
                 self.post(json!({"t":"icon","id":id,"data":data}));
             }
             Ev::Full(id, on) => {
@@ -536,7 +572,7 @@ impl App {
 
     fn message(&self, s: &str) {
         unsafe {
-            MessageBoxW(Some(self.sh.hwnd.get()), &hs(s), w!("D-Browser"), MB_OK | MB_ICONWARNING);
+            MessageBoxW(Some(self.sh.hwnd.get()), &hs(&tr(s)), w!("D-Browser"), MB_OK | MB_ICONWARNING);
         }
     }
 
@@ -578,12 +614,12 @@ impl App {
                 })),
                 &mut tk,
             )?;
-            // Khung giao diện chỉ được nạp đúng một lần nội dung nhúng sẵn, không đi đâu khác.
-            let first = Cell::new(true);
+            // Khung giao diện chỉ được nạp nội dung nhúng sẵn, mỗi lần do load_ui() cho phép, không đi đâu khác.
+            let s = self.sh.clone();
             wv.add_NavigationStarting(
                 &webview2_com::NavigationStartingEventHandler::create(Box::new(move |_, a| {
                     if let Some(a) = a {
-                        a.SetCancel(!first.replace(false))?;
+                        a.SetCancel(!s.ui_load.replace(false))?;
                     }
                     Ok(())
                 })),
@@ -593,10 +629,11 @@ impl App {
                 &webview2_com::NewWindowRequestedEventHandler::create(Box::new(|_, a| a.map(|a| a.SetHandled(true)).unwrap_or(Ok(())))),
                 &mut tk,
             )?;
-            wv.NavigateToString(&hs(include_str!("../../ui/index.html")))?;
+            start::scheme(&wv, &self.cfg.theme);
             c.SetIsVisible(true)?;
             self.ui = Some((c, wv));
         }
+        self.load_ui();
         self.layout();
         Ok(())
     }
@@ -681,12 +718,12 @@ impl App {
     pub(super) fn set_title(&self) {
         if self.locked {
             unsafe {
-                let _ = SetWindowTextW(self.sh.hwnd.get(), w!("D-Browser (đã khoá)"));
+                let _ = SetWindowTextW(self.sh.hwnd.get(), &hs(&tr("D-Browser (đã khoá)")));
             }
             return;
         }
-        let t = self.cur().map(|t| t.title.clone()).filter(|s| !s.is_empty()).unwrap_or("Tab mới".into());
-        let p = if self.sh.private.get() { " (Ẩn danh)" } else { "" };
+        let t = self.cur().map(|t| t.title.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| tr("Tab mới"));
+        let p = if self.sh.private.get() { format!(" ({})", tr("Ẩn danh")) } else { String::new() };
         unsafe {
             let _ = SetWindowTextW(self.sh.hwnd.get(), &hs(&format!("{t} - D-Browser{p}")));
         }
@@ -734,7 +771,7 @@ impl App {
             id,
             host: window::child(self.sh.hwnd.get()),
             ctl: None, wv: None, creating: false, url: String::new(), title: String::new(), icon: String::new(), loading: false,
-            show: Show::NewTab, upgraded: None, from_popup: false, pinned: false, muted: false, audio: false, hidden: Instant::now(), up_log: vec![], collect_at: vec![],
+            show: Show::NewTab, upgraded: None, from_popup: false, parked: false, zoom_hold: Instant::now(), pinned: false, muted: false, audio: false, hidden: Instant::now(), up_log: vec![], collect_at: vec![],
         };
         let at = after.and_then(|a| self.tabs.iter().position(|t| t.id == a)).map(|i| i + 1).unwrap_or(self.tabs.len());
         self.tabs.insert(at, t);
@@ -812,6 +849,7 @@ impl App {
         }
         let sh = self.sh.clone();
         let Some(t) = self.tab(id) else { return };
+        t.parked = false;
         t.show = Show::Web;
         t.loading = true;
         t.url = url.clone();
@@ -877,6 +915,7 @@ impl App {
         t.ctl = Some(ctl);
         t.wv = Some(wv.clone());
         let latest = t.url.clone();
+        self.apply_zoom(id);
         self.layout();
         unsafe {
             match after {
@@ -931,7 +970,7 @@ impl App {
         if self.locked && !matches!(cmd, "ready" | "unlock" | "hello" | "min" | "max" | "exit" | "drag" | "color" | "keepopen") {
             return;
         }
-        if self.on_secure_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) {
+        if self.on_secure_msg(v) || self.on_start_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) {
             return;
         }
         match v["t"].as_str().unwrap_or("") {
@@ -942,6 +981,7 @@ impl App {
                 }
                 self.dirty();
                 self.push_dls();
+                self.resend();
             }
             "nav" if urls::is_magnet(s("v").trim()) => self.add_magnet(s("v").trim()),
             "nav" => {
@@ -1073,7 +1113,7 @@ impl App {
             self.is_default = defaults::is_default();
             self.restore_session();
             if list.is_empty() && self.tabs.is_empty() {
-                self.new_tab(None, false);
+                self.first_tab();
             }
             let (web, bt): (Vec<_>, Vec<_>) = list.into_iter().partition(|u| urls::is_web(u));
             if web.is_empty() && !bt.is_empty() && self.tabs.is_empty() {
@@ -1125,7 +1165,6 @@ impl App {
             "clear" => self.cfg.clear_on_exit = b,
             "accel" => self.cfg.accelerate = b,
             "seed" => self.cfg.seed = b,
-            "restore" => self.cfg.restore = b,
             "sleep" => self.cfg.sleep = v.as_u64().unwrap_or(60).min(1440) as u32,
             "vbtn" => {
                 self.cfg.video_button = b;
@@ -1151,6 +1190,7 @@ impl App {
                     self.cfg.engine = e.into();
                 }
             }
+            _ if self.set_look(k, v) => {}
             _ => return,
         }
         self.save();
@@ -1168,6 +1208,9 @@ impl App {
             let i = self.tabs.iter().position(|t| t.id == self.active).unwrap_or(0);
             let id = self.tabs[if shift { (i + n - 1) % n } else { (i + 1) % n }].id;
             return self.select(id);
+        }
+        if let (true, false, Some(d)) = (ctrl, alt, zoom_key(vk)) {
+            return self.zoom_step(d);
         }
         if repeat {
             return;
@@ -1214,6 +1257,8 @@ impl App {
                 self.layout();
                 self.dirty();
             }
+            _ if alt && vk == VK_HOME.0 as u32 => self.go_home(),
+            _ if alt && vk == VK_LEFT.0 as u32 && self.unpark() => {}
             _ if alt && vk == VK_LEFT.0 as u32 => unsafe { wv.map(|w| w.GoBack()); },
             _ if alt && vk == VK_RIGHT.0 as u32 => unsafe { wv.map(|w| w.GoForward()); },
             _ => {}
@@ -1634,7 +1679,7 @@ impl App {
             CoreEv::ExtUpdate(n) => self.on_ext_update(*n),
             CoreEv::History(h) => self.hist = Some(h),
             CoreEv::NewVersion(r) => {
-                self.toast(&format!("Có D-Browser {}{}", r.version, if r.setup.is_some() { ", sẽ tự cài khi bạn đóng trình duyệt" } else { ". Xem trong Menu và cài đặt" }));
+                self.toast(&if r.setup.is_some() { format!("Có D-Browser {}, sẽ tự cài khi bạn đóng trình duyệt", r.version) } else { format!("Có D-Browser {}. Xem trong Menu và cài đặt", r.version) });
                 self.newer = Some(r);
                 self.sh.dirty.set(true);
             }
@@ -1806,7 +1851,7 @@ impl App {
     fn save_window(&mut self) {
         let path = settings_path();
         if path.exists() {
-            self.cfg = config::load(&path);
+            self.cfg = config::settings(&path);
         }
         let hwnd = self.sh.hwnd.get();
         if !self.fullscreen {

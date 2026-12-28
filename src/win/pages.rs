@@ -15,7 +15,7 @@ impl App {
 
     pub(super) fn restore_session(&mut self) {
         let Some(s) = &self.session else { return };
-        if !self.cfg.restore || self.fresh_window || s.others() {
+        if self.cfg.startup != "restore" || self.fresh_window || s.others() {
             return;
         }
         let saved = s.take();
@@ -59,7 +59,7 @@ impl App {
     pub(super) fn finish_session(&mut self, wipe: bool) {
         self.save_session();
         if let Some(s) = self.session.take() {
-            let keep = self.cfg.restore && !wipe && !s.others();
+            let keep = self.cfg.startup == "restore" && !wipe && !s.others();
             s.finish(keep);
         }
     }
@@ -126,6 +126,8 @@ impl App {
             }
         });
         if added {
+            let (id, icon) = self.cur().map(|t| (t.id, t.icon.clone())).unwrap_or_default();
+            self.on_icon(id, &icon);
             self.post(json!({"t": "marked", "url": url}));
         }
     }

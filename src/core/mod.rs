@@ -5,11 +5,13 @@ pub mod doh;
 pub mod ext;
 pub mod guard;
 pub mod history;
+pub mod lang;
 pub mod launch;
 pub mod marks;
 pub mod net;
 pub mod selfup;
 pub mod session;
+pub mod start;
 pub mod stitch;
 pub mod shield;
 pub mod tools;
@@ -17,6 +19,7 @@ pub mod translate;
 pub mod update;
 pub mod urls;
 pub mod video;
+pub mod zoom;
 
 /// Sự kiện từ các luồng nền gửi về luồng giao diện.
 pub enum CoreEv {

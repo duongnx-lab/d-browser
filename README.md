@@ -17,6 +17,8 @@ Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll`
 | Ctrl+L, F6 | Tới thanh địa chỉ |
 | Ctrl+Shift+N | Cửa sổ ẩn danh |
 | Ctrl+J / Ctrl+D | Bảng tải xuống / lưu dấu trang |
+| Ctrl + / Ctrl − / Ctrl 0 | Phóng to / thu nhỏ / về mức mặc định |
+| Alt+Home | Trang chủ |
 | Ctrl+H / Ctrl+Shift+O / Ctrl+Shift+B | Lịch sử / quản lý dấu trang / ẩn hiện thanh dấu trang |
 | Ctrl+F, Ctrl+P, F5, F11 | Tìm, in, tải lại, toàn màn hình |
 
@@ -40,6 +42,15 @@ Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll`
 - Đóng trình duyệt giữa chừng, lần sau mở lại bấm **Tiếp tục**. Link cần đăng nhập hoặc có hạn có thể phải tải lại từ trang gốc.
 - Torrent: bấm link magnet, link .torrent, hoặc dán vào bảng Tải xuống; chọn được từng file. Mọi người cùng tải một torrent nhìn thấy địa chỉ IP của nhau.
 - Video: yt-dlp + FFmpeg + Deno, cài một lần trong bảng **Tải video**.
+
+## Trang khởi động, trang chủ, giao diện
+
+- Trang khởi động có 5 ảnh nền vẽ riêng cho D-Browser (mặc định đổi theo giao diện sáng/tối), chế độ mỗi ngày một ảnh, và thêm ảnh của bạn. Bấm Tuỳ chỉnh ở góc phải dưới.
+- Dấu trang trên trang khởi động: bấm Thêm để thêm, rê chuột bấm bút chì (hoặc chuột phải) để sửa hay xoá, kéo để đổi chỗ.
+- Nút trang chủ (Alt+Home). Khi mở ứng dụng chọn được: mở lại các tab lần trước, trang khởi động, hoặc trang chủ của bạn.
+- Giao diện sáng, tối hoặc theo hệ thống. Ngôn ngữ hiển thị: Tiếng Việt, English.
+- Thu phóng bằng Ctrl + / Ctrl − / Ctrl 0, Ctrl và lăn chuột, hoặc trong menu. Mức phóng được nhớ riêng cho từng trang.
+- Tìm kiếm mặc định bằng Google, đổi được trong cài đặt.
 
 ## Tab, dấu trang, dịch, chụp
 

@@ -1,6 +1,6 @@
 //! Cửa sổ Win32, vòng lặp thông điệp và điểm khởi động.
 use super::*;
-use crate::core::{config, urls, Bus, CoreEv};
+use crate::core::{config, lang, urls, Bus, CoreEv};
 use std::rc::Rc;
 use webview2_com::{CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler};
 use windows::core::{w, PCWSTR};
@@ -27,7 +27,7 @@ thread_local! {
     pub static RELAUNCH: Cell<bool> = const { Cell::new(false) };
     pub static UPGRADE: RefCell<Option<crate::core::selfup::Ready>> = const { RefCell::new(None) };
     pub static UPGRADE_OPEN: Cell<bool> = const { Cell::new(false) };
-    static ENV_ARGS: RefCell<String> = const { RefCell::new(String::new()) };
+    static ENV_ARGS: RefCell<(String, &'static str)> = const { RefCell::new((String::new(), "vi")) };
     static APP: RefCell<Option<app::App>> = const { RefCell::new(None) };
     static SH: RefCell<Option<Rc<Shared>>> = const { RefCell::new(None) };
     static BRUSH: Cell<HBRUSH> = Cell::new(HBRUSH::default());
@@ -154,14 +154,15 @@ pub fn pick(what: Pick, bus: Bus, start: String) {
             let folder = if matches!(what, Pick::Torrent | Pick::Marks) { FILEOPENDIALOGOPTIONS(0) } else { FOS_PICKFOLDERS };
             d.SetOptions(d.GetOptions()? | folder | FOS_FORCEFILESYSTEM)?;
             match what {
-                Pick::Downloads => d.SetTitle(w!("Chọn thư mục lưu file tải về"))?,
+                Pick::Downloads => d.SetTitle(&hs(&lang::tr("Chọn thư mục lưu file tải về")))?,
                 Pick::Marks => {
-                    d.SetTitle(w!("Chọn file dấu trang (.html) do trình duyệt khác xuất ra"))?;
-                    d.SetFileTypes(&[Common::COMDLG_FILTERSPEC { pszName: w!("Dấu trang HTML"), pszSpec: w!("*.html;*.htm") }])?;
+                    d.SetTitle(&hs(&lang::tr("Chọn file dấu trang (.html) do trình duyệt khác xuất ra")))?;
+                    let name = hs(&lang::tr("Dấu trang HTML"));
+                    d.SetFileTypes(&[Common::COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: w!("*.html;*.htm") }])?;
                 }
-                Pick::Ext => d.SetTitle(w!("Chọn thư mục tiện ích (có file manifest.json)"))?,
+                Pick::Ext => d.SetTitle(&hs(&lang::tr("Chọn thư mục tiện ích (có file manifest.json)")))?,
                 Pick::Torrent => {
-                    d.SetTitle(w!("Chọn file .torrent"))?;
+                    d.SetTitle(&hs(&lang::tr("Chọn file .torrent")))?;
                     d.SetFileTypes(&[Common::COMDLG_FILTERSPEC { pszName: w!("File torrent"), pszSpec: w!("*.torrent") }])?;
                 }
             }
@@ -398,7 +399,7 @@ pub fn run() {
     }
     if let Err(e) = unsafe { start_window(private, fresh, start) } {
         unsafe {
-            MessageBoxW(None, &hs(&format!("D-Browser không khởi động được: {e}")), w!("D-Browser"), MB_OK | MB_ICONERROR);
+            MessageBoxW(None, &hs(&lang::tr("D-Browser không khởi động được: {}").replace("{}", &e.to_string())), w!("D-Browser"), MB_OK | MB_ICONERROR);
         }
     }
 }
@@ -412,11 +413,12 @@ pub fn retry_later(h: HWND) {
 unsafe fn create_env(sh: &Rc<Shared>) {
     // Môi trường WebView2: hồ sơ riêng, không gửi báo cáo lỗi, không lộ IP nội bộ qua WebRTC.
     let o = CoreWebView2EnvironmentOptions::default();
-    o.set_language("vi".into());
+    let (args, code) = ENV_ARGS.with(|a| a.borrow().clone());
+    o.set_language(code.into());
     o.set_is_custom_crash_reporting_enabled(true);
     o.set_enable_tracking_prevention(true);
     o.set_are_browser_extensions_enabled(true);
-    o.set_additional_browser_arguments(ENV_ARGS.with(|a| a.borrow().clone()));
+    o.set_additional_browser_arguments(args);
     let o: ICoreWebView2EnvironmentOptions = o.into();
     let s = sh.clone();
     let data = config::data_dir().join("profile");
@@ -453,7 +455,8 @@ unsafe fn start_window(private: bool, fresh: bool, start: Vec<String>) -> window
         cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(host_proc), hInstance: inst, hCursor: cursor, lpszClassName: w!("DBrowserHost"), ..Default::default()
     });
 
-    let cfg: config::Settings = config::load(&app::settings_path());
+    let cfg: config::Settings = config::settings(&app::settings_path());
+    lang::set(&cfg.ui);
     let k = GetDpiForSystem() as i32;
     let px = |v: i32| v * k / 96;
     let hwnd = CreateWindowExW(
@@ -476,7 +479,7 @@ unsafe fn start_window(private: bool, fresh: bool, start: Vec<String>) -> window
     let _ = ShowWindow(ui_host, SW_SHOWNA);
     let maximized = cfg.maximized;
     let (running, launch) = app::App::new_launch_state();
-    ENV_ARGS.with(|a| *a.borrow_mut() = launch.args.clone());
+    ENV_ARGS.with(|a| *a.borrow_mut() = (launch.args.clone(), launch.lang()));
     let mut app = app::App::new(sh.clone(), ui_host, cfg, bus, rx, start, running, launch);
     app.fresh_window = fresh;
     APP.with(|a| *a.borrow_mut() = Some(app));

@@ -7,6 +7,7 @@ mod extras;
 mod page_tools;
 mod pages;
 mod secure;
+mod start;
 #[cfg(feature = "selftest")]
 mod selftest;
 mod view;
@@ -81,6 +82,7 @@ pub enum Ev {
     Toast(&'static str),
     Audio(u32, bool),
     Sleep(u32),
+    Zoom(u32),
     TabCmd(u32, usize),
     VideoButton(u32),
     OpenUrl(String),
@@ -119,6 +121,9 @@ pub struct Shared {
     pub https_first: Cell<bool>,
     pub private: Cell<bool>,
     pub video_button: Cell<bool>,
+    pub theme: RefCell<String>,
+    /// Cho phép khung giao diện nạp lại đúng một lần.
+    pub ui_load: Cell<bool>,
     pub perms: RefCell<crate::core::guard::Perms>,
     pub save_passwords: Cell<bool>,
     pub save_forms: Cell<bool>,

@@ -2,8 +2,8 @@
 use url::{Host, Url};
 
 pub const ENGINES: [(&str, &str, &str); 4] = [
-    ("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q="),
     ("google", "Google", "https://www.google.com/search?q="),
+    ("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q="),
     ("bing", "Bing", "https://www.bing.com/search?q="),
     ("coccoc", "Cốc Cốc", "https://coccoc.com/search?query="),
 ];
@@ -20,39 +20,35 @@ pub fn resolve(input: &str, engine: &str) -> Option<String> {
     if s.is_empty() {
         return None;
     }
+    Some(address(s).unwrap_or_else(|| search(s, engine)))
+}
+
+/// URL nếu nội dung gõ vào là một địa chỉ web, None nếu trông giống từ khoá.
+pub fn address(input: &str) -> Option<String> {
+    let s = input.trim();
     let lower = s.to_ascii_lowercase();
     if lower.starts_with("http://") || lower.starts_with("https://") {
-        return Some(match Url::parse(s) {
-            Ok(u) if u.host().is_some() => u.to_string(),
-            _ => search(s, engine),
-        });
+        return Url::parse(s).ok().filter(|u| u.host().is_some()).map(|u| u.to_string());
     }
-    if !s.contains(char::is_whitespace) {
-        let head = s.split(['/', '?', '#']).next().unwrap_or("");
-        // "user@host" gõ tay hầu như luôn là email hoặc mánh lừa đảo -> tìm kiếm
-        if !head.contains('@') {
-            if let Ok(u) = Url::parse(&format!("https://{s}")) {
-                let host_ok = match u.host() {
-                    Some(Host::Domain(d)) => {
-                        d == "localhost"
-                            || d.rsplit_once('.').is_some_and(|(a, tld)| {
-                                !a.is_empty()
-                                    && tld.len() >= 2
-                                    && (tld.starts_with("xn--") || tld.chars().all(|c| c.is_ascii_alphabetic()))
-                            })
-                    }
-                    // "3.5" cũng phân tích được thành IPv4 -> chỉ nhận khi gõ đủ 4 số
-                    Some(Host::Ipv4(_)) => head.split(':').next().unwrap_or("").split('.').count() == 4,
-                    Some(Host::Ipv6(_)) => true,
-                    None => false,
-                };
-                if host_ok {
-                    return Some(if is_local(&u) { format!("http://{s}") } else { u.to_string() });
-                }
-            }
+    if s.is_empty() || s.contains(char::is_whitespace) {
+        return None;
+    }
+    let head = s.split(['/', '?', '#']).next().unwrap_or("");
+    // "user@host" gõ tay hầu như luôn là email hoặc mánh lừa đảo -> tìm kiếm
+    if head.contains('@') {
+        return None;
+    }
+    let u = Url::parse(&format!("https://{s}")).ok()?;
+    let ok = match u.host()? {
+        Host::Domain(d) => {
+            d == "localhost"
+                || d.rsplit_once('.').is_some_and(|(a, tld)| !a.is_empty() && tld.len() >= 2 && (tld.starts_with("xn--") || tld.chars().all(|c| c.is_ascii_alphabetic())))
         }
-    }
-    Some(search(s, engine))
+        // "3.5" cũng phân tích được thành IPv4 -> chỉ nhận khi gõ đủ 4 số
+        Host::Ipv4(_) => head.split(':').next().unwrap_or("").split('.').count() == 4,
+        Host::Ipv6(_) => true,
+    };
+    ok.then(|| if is_local(&u) { format!("http://{s}") } else { u.to_string() })
 }
 
 /// Máy nội bộ (localhost, IP riêng, .local) thường không có HTTPS nên được bỏ qua khi nâng cấp.

@@ -18,7 +18,7 @@ pub fn dir() -> std::path::PathBuf {
 
 pub fn log(s: &str) {
     let _ = std::fs::create_dir_all(dir());
-    let name = if std::env::args().any(|a| a == "--private") { "an-danh-4.txt" } else { "ket-qua-4.txt" };
+    let name = if std::env::args().any(|a| a == "--private") { "an-danh-4.txt" } else { "ket-qua-6.txt" };
     if let Ok(mut f) = std::fs::File::options().create(true).append(true).open(dir().join(name)) {
         let _ = writeln!(f, "{s}");
     }
@@ -173,262 +173,133 @@ impl App {
         };
         let loaded = |n: u64| (secs(3) && idle) || secs(n);
         let mut next = false;
+        let zf = |a: &App| a.cur().and_then(|t| t.ctl.as_ref()).map(|c| { let mut f = 0.0; unsafe { let _ = c.ZoomFactor(&mut f); } f }).unwrap_or(0.0);
         match (stage, self.test.step) {
             (_, 0) => {
-                let ready = self.ui_ready && self.sh.env.borrow().is_some() && self.sh.shield.borrow().is_some();
-                if (ready && secs(2)) || secs(45) {
-                    log(&format!("===== giai đoạn {stage}: ui_ready={} khoá={} số tab={} lần thử mở WebView2={} tham số={:?} sau {:?}", self.ui_ready, self.locked, self.tabs.len(), self.env_tries, self.launch.args, self.started.elapsed()));
-                    self.cfg.download_dir = dir().join("tai").to_string_lossy().into();
-                    if stage == 1 && self.locked {
-                        self.t_ui(json!({"t":"unlock","pin":PIN}));
+                if (self.ui_ready && self.sh.env.borrow().is_some() && self.sh.shield.borrow().is_some() && secs(2)) || secs(45) {
+                    log(&format!("===== giai đoạn {stage}, bản {}: tab={} mở WebView2 thử {} lần, engine={} startup={} ngôn ngữ={}", env!("CARGO_PKG_VERSION"), self.tabs.len(), self.env_tries, self.cfg.engine, self.cfg.startup, self.launch.lang()));
+                    if stage == 1 {
+                        for (k, v) in [("startup", json!("restore")), ("theme", json!("system")), ("ui", json!("vi")), ("bg", json!("auto")), ("zoom", json!(100))] {
+                            self.t_ui(json!({"t":"set","k":k,"v":v}));
+                        }
+                        self.t_ui(json!({"t":"zoomclear"}));
                     }
                     next = true;
                 }
             }
-            // ================================================= giai đoạn 1: đợt 2, 3, 4 và một phần đợt 5
             (1, 1) => {
                 if first {
-                    self.cfg.net_mode = "system".into();
-                    self.cfg.lock.clear();
-                    self.t_ui(json!({"t":"set","k":"bar","v":true}));
-                    self.t_nav(WIKI);
+                    self.new_tab(None, false);
                 }
-                if loaded(25) {
-                    self.t_state("wiki");
-                    self.t_ui(json!({"t":"open","url":"https://example.com/"}));
+                if secs(3) {
+                    shot(hwnd, "g1-khoidong");
+                    self.t_ui(json!({"t":"panel","v":"start"}));
                     next = true;
                 }
             }
             (1, 2) => {
-                if loaded(20) {
-                    self.t_state("example");
-                    self.t_ui(json!({"t":"mark"}));
-                    self.t_ui(json!({"t":"bmedit","url":"https://example.com/","title":"Trang ví dụ","folder":"Công việc / Thử"}));
-                    log(&format!("dấu trang: {:?}", self.marks.iter().map(|m| (&m.title, &m.url, &m.folder)).collect::<Vec<_>>()));
-                    self.t_ui(json!({"t":"bmexport"}));
-                    let src: Vec<_> = crate::core::marks::sources(crate::core::config::base())
-                        .into_iter()
-                        .map(|(n, p)| (n, crate::core::marks::read_sources(&p).map(|v| v.len())))
-                        .collect();
-                    log(&format!("trình duyệt có dấu trang để nhập (chỉ đếm, không ghi nội dung): {src:?}"));
-                    if let Some(h) = &self.hist {
-                        log(&format!("lịch sử: tìm 'ha noi' = {:?}", h.search("ha noi", 0, 5).iter().map(|v| (&v.url, &v.title)).collect::<Vec<_>>()));
-                        log(&format!("gợi ý 'exa' = {}", json!(h.suggest("exa", &[], &[], 5))));
-                    }
-                    self.t_ui(json!({"t":"panel","v":"history"}));
+                if secs(2) {
+                    shot(hwnd, "g2-tuychinh");
+                    self.t_ui(json!({"t":"set","k":"bg","v":"ruong-bac-thang"}));
+                    self.t_ui(json!({"t":"set","k":"theme","v":"dark"}));
                     next = true;
                 }
             }
             (1, 3) => {
                 if secs(2) {
-                    shot(hwnd, "d1-lichsu");
+                    shot(hwnd, "g3-toi");
                     self.t_ui(json!({"t":"panel","v":""}));
-                    let id = self.t_find("wikipedia");
-                    self.t_ui(json!({"t":"select","id":id}));
-                    self.t_ui(json!({"t":"capture","kind":"full"}));
+                    self.t_ui(json!({"t":"bmsave","url":"","title":"","new":"github.com"}));
+                    self.t_ui(json!({"t":"bmsave","url":"","title":"x","new":"không phải địa chỉ"}));
+                    log(&format!("dấu trang sau khi thêm: {:?}", self.marks.iter().map(|m| (&m.title, &m.url)).collect::<Vec<_>>()));
+                    self.t_nav("https://github.com/");
                     next = true;
                 }
             }
-            (1, 4) | (1, 5) | (1, 6) => {
-                let n = self.test.step - 3;
-                if self.dls.len() >= n || secs(40) {
-                    if let Some(d) = self.dls.last() {
-                        log(&format!("chụp {n} sau {el:?}: {:?} {} byte", d.name, std::fs::metadata(&d.path).map(|m| m.len()).unwrap_or(0)));
-                    }
-                    match n {
-                        1 => self.t_ui(json!({"t":"capture","kind":"view"})),
-                        2 => self.t_ui(json!({"t":"capture","kind":"pdf"})),
-                        _ => {
-                            self.t_ui(json!({"t":"panel","v":""}));
-                            self.t_ui(json!({"t":"translate","lang":"ja"}));
+            (1, 4) => {
+                if loaded(25) {
+                    self.t_state("github");
+                    self.t_eval("trang web thấy giao diện tối", "matchMedia('(prefers-color-scheme:dark)').matches");
+                    log(&format!("  mức phóng ban đầu {} biểu tượng đã nhớ {:?}", zf(self), self.favs.keys().collect::<Vec<_>>()));
+                    self.zoom_step(1);
+                    self.zoom_step(1);
+                    log(&format!("  sau hai nấc: {} (cần 1.25)", zf(self)));
+                    self.t_ui(json!({"t":"set","k":"theme","v":"light"}));
+                    next = true;
+                }
+            }
+            (1, 5) => {
+                if secs(2) {
+                    self.t_eval("đổi sang sáng, còn tối?", "matchMedia('(prefers-color-scheme:dark)').matches");
+                    shot(hwnd, "g5-phong");
+                    // giả làm người dùng lăn chuột cùng Ctrl
+                    if let Some(c) = self.cur().and_then(|t| t.ctl.clone()) {
+                        unsafe {
+                            let _ = c.SetZoomFactor(1.5);
                         }
                     }
                     next = true;
                 }
             }
-            (1, 7) | (1, 8) => {
-                if (secs(9) && idle) || secs(30) {
-                    self.t_state(if self.test.step == 7 { "dịch tiếng Nhật" } else { "dịch tiếng Pháp" });
-                    self.t_eval("đoạn đầu", "(document.querySelector('#mw-content-text p:not(.mw-empty-elt)')?.innerText||document.body.innerText).slice(0,120)");
-                    shot(hwnd, &format!("d{}-dich", self.test.step));
-                    self.t_ui(json!({"t":"translate","lang": if self.test.step == 7 { "fr" } else { "" }}));
+            (1, 6) => {
+                if secs(1) {
+                    log(&format!("  lăn chuột được ghi nhớ: {} (cần 1.5)", self.zooms.get("github.com", 1.0)));
+                    self.t_nav("https://example.com/");
+                    next = true;
+                }
+            }
+            (1, 7) => {
+                if loaded(20) {
+                    log(&format!("  sang example.com: {} (cần 1)", zf(self)));
+                    self.t_ui(json!({"t":"back"}));
+                    next = true;
+                }
+            }
+            (1, 8) => {
+                if loaded(20) {
+                    log(&format!("  quay lại github: {} (cần 1.5) url={:?}", zf(self), self.cur().map(|t| t.url.clone())));
+                    self.t_ui(json!({"t":"home"}));
+                    log(&format!("trang chủ: đang ở trang khởi động={} giữ trang bên dưới={}", self.cur().is_some_and(|t| t.show == Show::NewTab), self.cur().is_some_and(|t| t.parked)));
                     next = true;
                 }
             }
             (1, 9) => {
-                if loaded(20) {
-                    self.t_state("về trang gốc");
-                    let (a, w) = (self.t_find("example"), self.t_find("wikipedia"));
-                    self.set_pinned(w, true);
-                    self.set_muted(a, true);
-                    self.sleep_tab(a);
-                    self.t_tabs("ghim wiki, tắt tiếng và cho example ngủ");
+                if secs(3) {
+                    shot(hwnd, "g9-trangchu");
+                    log(&format!("  sau 3 giây vẫn ở trang khởi động={}", self.cur().is_some_and(|t| t.show == Show::NewTab)));
+                    self.t_ui(json!({"t":"back"}));
+                    log(&format!("  quay lại: {:?} {:?}", self.cur().map(|t| t.url.clone()), self.cur().map(|t| t.title.clone())));
+                    self.t_ui(json!({"t":"homeurl","v":"example.org"}));
+                    self.t_ui(json!({"t":"set","k":"startup","v":"home"}));
+                    self.t_ui(json!({"t":"panel","v":"settings"}));
+                    self.t_ui(json!({"t":"set","k":"ui","v":"en"}));
                     next = true;
                 }
             }
             (1, 10) => {
-                if first {
-                    shot(hwnd, "d10-tab");
-                    let a = self.t_find("example");
-                    self.t_ui(json!({"t":"select","id":a}));
-                }
-                if loaded(15) {
-                    self.t_tabs("đánh thức example");
-                    self.t_state("example sau khi thức");
-                    // chỉ thử từ chối vị trí; không bật camera, micro hay đọc nội dung đã sao chép trên máy
-                    self.t_js("xin vị trí", "navigator.geolocation.getCurrentPosition(()=>window.g='được',e=>window.g='bị từ chối '+e.code);1");
-                    next = true;
-                }
-            }
-            (1, 11) => {
-                if (secs(1) && !self.asks.is_empty()) || secs(10) {
-                    log(&format!("hỏi quyền: {:?}", self.asks.iter().map(|a| (&a.host, a.kind)).collect::<Vec<_>>()));
-                    self.push_state();
-                    self.test.n += 1;
-                    if self.test.n > 1 {
-                        shot(hwnd, "d11-hoiquyen");
-                        self.t_ui(json!({"t":"ask","v":"block"}));
-                        next = true;
-                    }
-                }
-            }
-            (1, 12) => {
-                if secs(1) {
-                    self.t_eval("trang nhận được", "window.g");
-                    log(&format!("  đã nhớ: {:?}", self.sh.perms.borrow()));
-                    self.t_js("xin vị trí lần hai", "navigator.geolocation.getCurrentPosition(()=>window.g2='được',e=>window.g2='bị từ chối '+e.code);1");
-                    self.t_js("xin gửi thông báo", "Notification.requestPermission().then(r=>window.nt=r);1");
-                    next = true;
-                }
-            }
-            (1, 13) => {
-                if (secs(2) && !self.asks.is_empty()) || secs(8) {
-                    log(&format!("  lần hai không hỏi lại; đang hỏi: {:?}", self.asks.iter().map(|a| a.kind).collect::<Vec<_>>()));
-                    self.t_eval("vị trí lần hai", "window.g2");
-                    self.t_ui(json!({"t":"ask","v":"once"}));
-                    next = true;
-                }
-            }
-            (1, 14) => {
-                if secs(1) {
-                    self.t_eval("thông báo", "String(window.nt)");
-                    log(&format!("  đã nhớ (không có thongbao vì chọn Lần này): {:?}", self.sh.perms.borrow()));
-                    self.t_ui(json!({"t":"open","url":"https://www.w3schools.com/html/mov_bbb.mp4"}));
-                    next = true;
-                }
-            }
-            (1, 15) => {
-                if loaded(20) {
-                    self.t_eval("video", "(v=>v&&[v.videoWidth,v.readyState,v.paused].join())(document.querySelector('video'))");
-                    self.t_eval("nút trên video", "(()=>{const v=document.querySelector('video').getBoundingClientRect();v.x;const n=document.documentElement.children.length;document.dispatchEvent(new PointerEvent('pointermove',{clientX:v.x+v.width/2,clientY:v.y+v.height/2,bubbles:true}));return [v.width,v.height,document.documentElement.children.length-n].join()})()");
-                    next = true;
-                }
-            }
-            (1, 16) => {
-                if first {
-                    self.t_ui(json!({"t":"pip"}));
-                }
-                if secs(3) {
-                    self.t_eval("video nổi đang bật", "!!document.pictureInPictureElement");
-                    shot(hwnd, "d16-video");
-                    self.t_ui(json!({"t":"pip"}));
-                    log(&format!("đăng ký trước: {}", self.t_reg()));
-                    log(&format!("đăng ký: {:?}", defaults::register().map_err(|e| e.message())));
-                    log(&format!("  sau: {} mặc định={}", self.t_reg(), defaults::is_default()));
-                    defaults::unregister();
-                    log(&format!("  gỡ: {}", self.t_reg()));
-                    next = true;
-                }
-            }
-            (1, 17) => {
-                if secs(1) {
-                    self.t_ui(json!({"t":"pin","old":"","new":PIN}));
-                    self.t_ui(json!({"t":"panel","v":"settings"}));
-                    self.t_ui(json!({"t":"lock"}));
-                    next = true;
-                }
-            }
-            (1, 18) => {
-                if secs(2) {
-                    let vis = self.tabs.iter().any(|t| unsafe { IsWindowVisible(t.host).as_bool() });
-                    log(&format!("khoá={} còn trang nào hiện={vis} mã lưu dạng băm={}", self.locked, self.cfg.lock.starts_with("$argon2id$")));
-                    shot(hwnd, "d18-khoa");
-                    let n = self.tabs.len();
-                    self.t_ui(json!({"t":"newtab"}));
-                    self.t_ui(json!({"t":"unlock","pin":"0000"}));
-                    log(&format!("  mã sai: khoá={} mở tab lúc khoá bị bỏ qua={}", self.locked, self.tabs.len() == n));
-                    self.t_ui(json!({"t":"unlock","pin":PIN}));
-                    log(&format!("  mã đúng: khoá={}", self.locked));
-                    self.t_ui(json!({"t":"net","mode":"doh","doh":"cloudflare"}));
-                    self.t_tabs("trước khi mở lại");
+                if (self.ui_ready && secs(3)) || secs(12) {
+                    let mut b = [0u16; 256];
+                    let n = unsafe { GetWindowTextW(hwnd, &mut b) } as usize;
+                    log(&format!("đổi sang tiếng Anh: giao diện nạp lại={} tab={} tiêu đề={:?} menu tab={:?}", self.ui_ready, self.tabs.len(), String::from_utf16_lossy(&b[..n]), self.tab_menu(self.active).iter().flatten().map(|m| m.0.to_string()).collect::<Vec<_>>()));
+                    shot(hwnd, "g10-tienganh");
                     set_stage(2);
                     self.t_ui(json!({"t":"restart"}));
                     next = true;
                 }
             }
-            // ================================================= giai đoạn 2: khoá lúc mở, khôi phục tab, DNS mã hoá
             (2, 1) => {
-                if secs(1) {
-                    shot(hwnd, "e1-khoa");
-                    self.t_ui(json!({"t":"unlock","pin":PIN}));
+                if loaded(25) {
+                    self.t_state("mở trang chủ khi khởi động (cần example.org)");
+                    self.t_eval("ngôn ngữ của trang", "navigator.language");
+                    shot(hwnd, "h1-trangchu");
+                    let _ = std::fs::remove_file(&stage_file);
+                    self.t_ui(json!({"t":"set","k":"ui","v":"vi"}));
+                    self.t_ui(json!({"t":"set","k":"startup","v":"restore"}));
                     next = true;
                 }
             }
             (2, 2) => {
-                if loaded(25) {
-                    self.t_tabs("tab khôi phục");
-                    self.t_state("tab đang xem");
-                    self.t_nav("https://one.one.one.one/help/");
-                    next = true;
-                }
-            }
-            (2, 3) => {
-                if secs(15) {
-                    self.t_state("trang kiểm tra của Cloudflare");
-                    self.t_eval("nội dung", "document.body.innerText.replace(/\\s+/g,' ').slice(0,700)");
-                    shot(hwnd, "e3-dns");
-                    self.t_ui(json!({"t":"adddl","url":"https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0.tar.gz"}));
-                    next = true;
-                }
-            }
-            (2, 4) => {
-                if self.dls.last().is_some_and(|d| matches!(d.st, St::Done | St::Error)) || secs(40) {
-                    self.t_dls("tải file khi dùng DNS mã hoá");
-                    self.t_ui(json!({"t":"open","url":"https://www.youtube.com/watch?v=jNQXAC9IVRw"}));
-                    next = true;
-                }
-            }
-            (2, 5) => {
-                if (secs(10) && idle) || secs(30) {
-                    self.t_state("YouTube qua DNS mã hoá");
-                    self.t_eval("video", "(v=>v&&[v.videoWidth,v.readyState,v.currentTime].join())(document.querySelector('video'))");
-                    shot(hwnd, "e5-youtube");
-                    self.t_ui(json!({"t":"net","mode":"proxy","proxy":"http://127.0.0.1:9"}));
-                    self.t_ui(json!({"t":"pin","old":PIN,"new":""}));
-                    log(&format!("tắt khoá: {}", self.cfg.lock.is_empty()));
-                    set_stage(3);
-                    self.t_ui(json!({"t":"restart"}));
-                    next = true;
-                }
-            }
-            // ================================================= giai đoạn 3: proxy chết thì không được lén đi thẳng
-            (3, 1) => {
-                if first {
-                    self.t_nav("https://example.org/");
-                }
-                if secs(8) {
-                    self.t_state("proxy không chạy thì trang phải lỗi");
-                    self.t_eval("nội dung", "document.body.innerText.slice(0,120)");
-                    let n = self.dls.len();
-                    self.t_nav(SINTEL);
-                    log(&format!("torrent bị từ chối: {}", self.dls.len() == n));
-                    self.t_ui(json!({"t":"net","mode":"system"}));
-                    next = true;
-                }
-            }
-            (3, 2) => {
-                if secs(1) {
-                    let _ = std::fs::remove_file(&stage_file);
+                if secs(3) {
                     log("===== xong");
                     self.on_close(true);
                     next = true;
@@ -436,7 +307,7 @@ impl App {
             }
             _ => {}
         }
-        let _ = urls::host("");
+        let _ = (urls::host(""), PIN, SINTEL, WIKI);
         if next {
             self.test = Test { step: self.test.step + 1, ..Default::default() };
         }

@@ -307,8 +307,8 @@ pub fn warnings(perms: &BTreeSet<String>) -> Vec<String> {
         let mut v: Vec<String> = hosts.iter().map(|h| host(h).trim_start_matches("*.").to_string()).filter(|h| !h.is_empty()).collect();
         v.sort();
         v.dedup();
-        let more = if v.len() > 4 { format!(" và {} trang khác", v.len() - 4) } else { String::new() };
-        out.push(format!("Đọc và thay đổi dữ liệu trên {}{more}", v[..v.len().min(4)].join(", ")));
+        let list = v[..v.len().min(4)].join(", ");
+        out.push(if v.len() > 4 { format!("Đọc và thay đổi dữ liệu trên {list} và {} trang khác", v.len() - 4) } else { format!("Đọc và thay đổi dữ liệu trên {list}") });
     }
     for (keys, text) in [
         (&["tabs", "webNavigation", "history", "topSites", "sessions"][..], "Xem lịch sử duyệt web của bạn"),

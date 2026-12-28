@@ -43,7 +43,7 @@ fn hello(hwnd: isize, done: impl FnOnce(bool) + Send + 'static) {
             unsafe {
                 let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
                 let f = windows::core::factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
-                let op: windows_future::IAsyncOperation<UserConsentVerificationResult> = f.RequestVerificationForWindowAsync(HWND(hwnd as _), &hs("Mở khoá D-Browser"))?;
+                let op: windows_future::IAsyncOperation<UserConsentVerificationResult> = f.RequestVerificationForWindowAsync(HWND(hwnd as _), &hs(&crate::core::lang::tr("Mở khoá D-Browser")))?;
                 Ok(op.join()? == UserConsentVerificationResult::Verified)
             }
         })();
@@ -160,10 +160,10 @@ impl App {
         json!({
             "locked": self.locked, "lockWait": self.gate.wait(),
             "newer": self.newer.as_ref().map(|r| json!({"v": r.version, "ready": r.setup.is_some()})),
-            "ask": self.cur_ask().map(|i| &self.asks[i]).map(|a| json!({"host": a.host, "what": name(a.kind)})),
+            "ask": self.cur_ask().map(|i| &self.asks[i]).map(|a| json!({"host": a.host, "kind": a.kind, "what": name(a.kind)})),
             "perms": list,
             "sec": {"lock": !c.lock.is_empty(), "after": c.lock_after, "hello": c.lock_hello, "net": c.net_mode, "doh": c.doh, "proxy": c.proxy,
-                "restart": now != self.launch},
+                "restart": !now.same_net(&self.launch)},
             "dohs": doh::PROVIDERS.iter().map(|p| json!([p.0, p.1])).collect::<Vec<_>>(),
         })
     }
@@ -303,7 +303,7 @@ impl App {
         let dir = config::data_dir().join("running");
         let s = crate::core::session::Session::new(dir.clone());
         s.take(); // dọn file khoá của các lần chạy đã tắt
-        let l = crate::core::launch::decide(&dir.join("launch.json"), s.others(), &config::load(&app::settings_path()));
+        let l = crate::core::launch::decide(&dir.join("launch.json"), s.others(), &config::settings(&app::settings_path()));
         crate::core::launch::apply(&l);
         (s, l)
     }
