@@ -262,7 +262,7 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--acc);margin:0;fle
 #side{position:absolute;left:0;top:calc(var(--bar) + var(--mk) + var(--ak));bottom:0;width:var(--side);display:flex;flex-direction:column;background:var(--strip);border-right:1px solid var(--line);padding:8px 8px 6px;gap:6px}
 #side #plus{width:100%;height:36px;margin:0;flex:none;border-radius:9px}
 #side #tabs{flex:1;min-height:0;height:auto;flex-direction:column;gap:2px;overflow:hidden auto;margin-right:-6px;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-#side .tab{width:100%;flex:none;height:36px;border-radius:9px}
+#side .tab{width:100%;min-width:0;flex:none;height:36px;border-radius:9px}
 #side .tab.pin{flex:none;width:100%;padding:0 6px 0 12px;justify-content:flex-start}#side .tab.pin .nm{display:block}#side .tab.pin .au{position:static;background:none;width:20px;height:20px}
 #side .tab.g{margin-left:8px;width:calc(100% - 8px)}
 #side .tab.g::after{left:-8px;right:auto;top:-1px;bottom:-1px;width:3px;height:auto}
@@ -272,7 +272,7 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--acc);margin:0;fle
 #snarrow{margin-top:auto;align-self:flex-end;height:30px;color:var(--mute)}#side #snarrow svg{transform:rotate(180deg);width:14px;height:14px}
 .icons #side{padding:8px 6px 6px}.icons #side #tabs{margin:0;padding:0;scrollbar-width:none}.icons #side .tab,.icons #side .tab.pin{padding:0;justify-content:center}.icons #side .tab .nm,.icons #side .tab .x,.icons #side .tab.pin .nm{display:none}.icons #side .tab .au{position:absolute!important;right:1px;top:1px}
 .icons #side .tab.g{margin-left:5px;width:calc(100% - 5px)}.icons #side .tab.g::after{left:-5px}
-.icons #side .gc{padding:0 2px;font-size:10px;height:18px;text-overflow:clip}.icons #side #snarrow{align-self:center}.icons #side #snarrow svg{transform:none}
+.icons #side .gc{padding:0 2px;text-align:center;min-width:0;font-size:10px;height:18px;text-overflow:clip}.icons #side #snarrow{align-self:center}.icons #side #snarrow svg{transform:none}
 #rd,#aa{height:26px;min-width:28px;display:grid;place-items:center;border-radius:13px;color:var(--mute);flex:none}#aa{font-weight:650;color:var(--ink);padding:0 7px}
 #rd:hover,#aa:hover{background:var(--hover)}#rd.on{color:var(--acc);background:var(--soft)}#rd svg{width:17px;height:17px}
 .cols{display:flex;gap:9px;margin:16px 0}
