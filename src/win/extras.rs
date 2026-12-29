@@ -124,6 +124,7 @@ impl App {
         update::run(self.browser_version(), self.bus.clone(), manual);
         if manual {
             shield::start(config::data_dir().join("shield"), self.bus.clone(), true);
+            crate::core::scam::refresh(config::data_dir().join("scam.bin"), self.bus.clone());
         }
     }
 

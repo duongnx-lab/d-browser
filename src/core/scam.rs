@@ -3,14 +3,17 @@
 use super::shield::now;
 use super::{config, net, Bus, CoreEv};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// (địa chỉ, số dòng tối thiểu để tin là file tải về nguyên vẹn)
 const SOURCES: [(&str, usize); 2] = [
     ("https://raw.githubusercontent.com/bigdargon/hostsVN/master/extensions/threat/hosts", 1500),
     ("https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt", 30_000),
 ];
-const MAX_AGE: u64 = 12 * 3600;
+const MAX_AGE: u64 = 6 * 3600;
+/// Trong lúc trình duyệt mở, cứ chừng này lại xem danh sách có cũ không. Tải lỗi thì lần sau thử lại.
+const EVERY: Duration = Duration::from_secs(10 * 60);
 static BUNDLE: &[u8] = include_bytes!("../../assets/scam.bin.gz");
 
 /// Dù danh sách có lỡ ghi thì cũng không chặn nguyên các tên miền này: nhà cung cấp chỗ đặt trang cho
@@ -81,17 +84,50 @@ fn domain(l: &str) -> Option<String> {
     ok.then_some(d)
 }
 
-fn fetch() -> Result<List, String> {
-    let a = net::https_agent();
-    let mut texts = vec![];
+type Get<'a> = &'a dyn Fn(&str) -> Result<String, String>;
+
+/// Tải các nguồn. Nguồn nào lỗi hoặc trả về nội dung bất thường thì giữ nguyên những gì đã có (`old`),
+/// để một nguồn ngừng hoạt động không làm cả danh sách đứng yên. Mọi nguồn đều lỗi thì báo lỗi.
+fn fetch(get: Get, old: &[u64]) -> Result<List, String> {
+    let (mut texts, mut err) = (vec![], None);
     for (u, min) in SOURCES {
-        let t = net::get_text(&a, u)?;
-        if t.lines().filter_map(domain).count() < min {
-            return Err("nội dung bất thường".into());
+        match get(u) {
+            Ok(t) if t.lines().filter_map(domain).count() >= min => texts.push(t),
+            Ok(_) => err = Some("nội dung bất thường".to_string()),
+            Err(e) => err = Some(e),
         }
-        texts.push(t);
     }
-    Ok(List::parse(now(), &texts))
+    match err {
+        None => Ok(List::parse(now(), &texts)),
+        Some(e) if texts.is_empty() => Err(e),
+        Some(_) => {
+            let mut l = List::parse(now(), &texts);
+            l.set.extend(old);
+            Ok(List::new(l.time, l.set))
+        }
+    }
+}
+
+fn online(u: &str) -> Result<String, String> {
+    net::get_text(&net::https_agent(), u)
+}
+
+/// Danh sách mới hơn bản đang dùng (`have`), nếu có. Cửa sổ D-Browser khác vừa tải thì lấy luôn từ đĩa.
+fn newer(path: &Path, have: u64, force: bool, get: Get) -> Option<List> {
+    let disk = std::fs::read(path).ok().and_then(|b| List::read(&b));
+    let t = now();
+    // giờ ở tương lai là do đồng hồ máy từng chạy sai: coi như cũ
+    let stale = |time: u64| time > t || t - time > MAX_AGE;
+    if let Some(l) = disk.as_ref().filter(|l| !force && l.time > have && !stale(l.time)) {
+        return List::read(&l.bytes());
+    }
+    if !force && !stale(have) {
+        return None;
+    }
+    let old = disk.filter(|l| l.time >= have).unwrap_or_else(bundled);
+    let l = fetch(get, &old.set).ok()?;
+    save(path, &l);
+    Some(l)
 }
 
 pub fn bundled() -> List {
@@ -100,18 +136,28 @@ pub fn bundled() -> List {
     List::read(&b).unwrap_or_default()
 }
 
-/// Nạp danh sách ở luồng nền, rồi tải bản mới nếu đã cũ hơn 12 giờ.
-pub fn start(path: std::path::PathBuf, bus: Bus) {
+/// Nạp danh sách ở luồng nền rồi tự làm mới suốt thời gian trình duyệt mở.
+pub fn start(path: PathBuf, bus: Bus) {
     std::thread::spawn(move || {
         let mine = bundled();
         let l = std::fs::read(&path).ok().and_then(|b| List::read(&b)).filter(|l| l.time > mine.time).unwrap_or(mine);
-        let time = l.time;
+        let mut have = l.time;
         bus.send(CoreEv::Scam(l));
-        if now().saturating_sub(time) > MAX_AGE {
-            if let Ok(l) = fetch() {
-                save(&path, &l);
+        loop {
+            if let Some(l) = newer(&path, have, false, &online) {
+                have = l.time;
                 bus.send(CoreEv::Scam(l));
             }
+            std::thread::sleep(EVERY);
+        }
+    });
+}
+
+/// Người dùng bấm kiểm tra cập nhật: tải lại ngay.
+pub fn refresh(path: PathBuf, bus: Bus) {
+    std::thread::spawn(move || {
+        if let Some(l) = newer(&path, 0, true, &online) {
+            bus.send(CoreEv::Scam(l));
         }
     });
 }
@@ -152,6 +198,46 @@ mod tests {
         assert!(List::read(&l.bytes()).is_some_and(|x| x.len() == l.len()));
     }
 
+    #[test]
+    fn keeps_itself_fresh() {
+        let p = std::env::temp_dir().join(format!("dbscam-{}.bin", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        let many = |k: &str, n: usize| (0..n).map(|i| format!("{k}{i}.example\n")).collect::<String>();
+        let vn = many("vn", 1600);
+        let qt = many("qt", 31_000);
+        let calls = std::cell::Cell::new(0);
+        let both = |u: &str| { calls.set(calls.get() + 1); Ok(if u.contains("hostsVN") { vn.clone() } else { qt.clone() }) };
+        let down = |_: &str| Err("mất mạng".to_string());
+        // còn mới thì không tải; cũ mà mất mạng thì giữ bản cũ, lần sau thử lại được
+        assert!(newer(&p, now() - 60, false, &both).is_none() && calls.get() == 0);
+        assert!(newer(&p, now() - MAX_AGE - 5, false, &down).is_none() && !p.exists());
+        let l = newer(&p, now() - MAX_AGE - 5, false, &both).unwrap();
+        assert!(l.hit("vn7.example").is_some() && l.hit("qt9.example").is_some() && p.exists());
+        // cửa sổ khác đã tải: dùng lại, không tải nữa
+        calls.set(0);
+        assert_eq!(newer(&p, 5, false, &both).unwrap().len(), l.len());
+        assert_eq!(calls.get(), 0);
+        // đồng hồ từng chạy sai
+        std::fs::write(&p, List { time: now() + 90_000, set: l.set.clone() }.bytes()).unwrap();
+        assert!(newer(&p, now() + 90_000, false, &both).is_some());
+        // một nguồn hỏng hoặc trả về trang lỗi: nguồn kia vẫn được cập nhật, phần cũ còn nguyên
+        let half = |u: &str| if u.contains("hostsVN") { Ok(many("moi", 1600)) } else { Ok("<html>404</html>".into()) };
+        let l = newer(&p, 0, true, &half).unwrap();
+        assert!(l.hit("moi3.example").is_some() && l.hit("qt9.example").is_some());
+        let _ = std::fs::remove_file(&p);
+    }
+
+    /// Tải thật từ mạng:  cargo test scam_live -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn scam_live() {
+        let p = std::env::temp_dir().join("dbscam-live.bin");
+        let _ = std::fs::remove_file(&p);
+        let l = newer(&p, 1, false, &online).expect("tải được");
+        println!("bản đóng gói {} trang, bản mới {} trang", bundled().len(), l.len());
+        assert!(l.len() > 80_000);
+    }
+
     /// Tạo lại assets/scam.bin.gz từ mạng:  cargo test make_scam -- --ignored
     #[test]
     #[ignore]
@@ -159,7 +245,7 @@ mod tests {
         use std::io::Write;
         let f = std::fs::File::create(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/scam.bin.gz")).unwrap();
         let mut z = flate2::write::GzEncoder::new(f, flate2::Compression::best());
-        z.write_all(&fetch().unwrap().bytes()).unwrap();
+        z.write_all(&fetch(&online, &[]).unwrap().bytes()).unwrap();
         z.finish().unwrap();
     }
 }

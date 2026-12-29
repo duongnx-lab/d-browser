@@ -136,6 +136,7 @@ pub struct App {
     pub(super) env_tries: u32,
     pub(super) capturing: Option<Instant>,
     /// Bản D-Browser mới đang chờ cài.
+    pub(super) phone: super::share::Phone,
     pub(super) newer: Option<crate::core::selfup::Ready>,
     pub(super) hist: Option<Box<crate::core::history::History>>,
     pub(super) session: Option<crate::core::session::Session>,
@@ -265,7 +266,7 @@ impl App {
             aria: Some(aria::Aria::new(bus.clone())),
             sh, cfg, ui_host, bus, rx, start_urls,
             svc_host: HWND::default(), svc: None, exts: vec![], ext_objs: HashMap::new(), ext_ask: None, ext_msg: Value::Null, ext_updates: vec![], ext_open: None,
-            shim: Rc::default(), updating: false, running, launch, locked, gate: Default::default(), asks: vec![], pending_links: vec![], env_tries: 0, capturing: None, newer: None, manual: false, hist: None, session: None, fresh_window: false, drop: 0, is_default: false,
+            shim: Rc::default(), updating: false, running, launch, locked, gate: Default::default(), asks: vec![], pending_links: vec![], env_tries: 0, capturing: None, newer: None, phone: Default::default(), manual: false, hist: None, session: None, fresh_window: false, drop: 0, is_default: false,
             fullscreen: false, ui: None, ui_ready: false, tabs: vec![], active: 0, next: 1, closed: vec![],
             panel: String::new(), dls: vec![], waiting: HashMap::new(), native_once: HashSet::new(),
             video: Value::Null, installing: json!({}), shield_time: 0, held: vec![], started: Instant::now(),
@@ -340,7 +341,7 @@ impl App {
             "blocked": blocked, "blockedTotal": self.sh.blocked_total.get(),
             "site": site(&url), "siteOff": self.sh.off.borrow().contains(&site(&url)),
             "shieldReady": self.sh.shield.borrow().is_some(), "shieldTime": self.shield_time,
-            "private": self.sh.private.get(), "panel": self.panel,
+            "private": self.sh.private.get(), "panel": self.panel, "sharing": self.phone.srv.is_some(),
             "maximized": unsafe { IsZoomed(self.sh.hwnd.get()).as_bool() }, "fullscreen": self.fullscreen,
             "video": self.video, "installing": self.installing,
             "tools": tools::TOOLS.iter().map(|t| (t.name.to_string(), json!(tools::find(t.name).is_some()))).collect::<serde_json::Map<_,_>>(),
@@ -442,6 +443,8 @@ impl App {
             Ev::External(v) => self.open_external(v),
             Ev::Magnet(m) => self.add_magnet(&m),
             Ev::OpenUrl(u) => self.open(&u, false),
+            Ev::UiFiles(v) if !self.locked && !v.is_empty() => self.phone_send(v),
+            Ev::UiFiles(_) => {}
             Ev::UiMsg(m) => {
                 if let Ok(v) = serde_json::from_str::<Value>(&m) {
                     self.on_ui(&v);
@@ -674,7 +677,11 @@ impl App {
             wv.add_WebMessageReceived(
                 &webview2_com::WebMessageReceivedEventHandler::create(Box::new(move |_, a| {
                     if let Some(a) = a {
-                        s.push(Ev::UiMsg(gs(|p| a.WebMessageAsJson(p))));
+                        let m = gs(|p| a.WebMessageAsJson(p));
+                        if m.contains("\"shdrop\"") {
+                            s.push(Ev::UiFiles(super::share::dropped(&a)));
+                        }
+                        s.push(Ev::UiMsg(m));
                     }
                     Ok(())
                 })),
@@ -1102,7 +1109,7 @@ impl App {
         if self.locked && !matches!(cmd, "ready" | "unlock" | "hello" | "min" | "max" | "exit" | "drag" | "color" | "keepopen") {
             return;
         }
-        if self.on_secure_msg(v) || self.on_start_msg(v) || self.on_multi_msg(v) || self.on_work_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) {
+        if self.on_secure_msg(v) || self.on_start_msg(v) || self.on_multi_msg(v) || self.on_work_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) || self.on_phone_msg(v) {
             return;
         }
         match v["t"].as_str().unwrap_or("") {
@@ -1140,6 +1147,9 @@ impl App {
                 self.panel = s("v");
                 self.layout();
                 self.dirty();
+                if self.panel == "share" {
+                    self.phone_open(false);
+                }
             }
             "open" => self.open(&s("url"), v["bg"].as_bool().unwrap_or(false)),
             "httpok" => {
@@ -1222,6 +1232,7 @@ impl App {
             "lists" => {
                 self.toast("Đang cập nhật danh sách chặn…");
                 shield::start(config::data_dir().join("shield"), self.bus.clone(), true);
+                crate::core::scam::refresh(config::data_dir().join("scam.bin"), self.bus.clone());
             }
             "install" => {
                 let names: Vec<String> = v["names"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
@@ -1691,6 +1702,10 @@ impl App {
             }
             "stopseed" => { aria.map(|a| a.send(aria::Cmd::StopSeed(id))); }
             "open" if matches!(d.st, St::Done | St::Seed) => shell(&d.path, None),
+            "phone" if matches!(d.st, St::Done | St::Seed) => {
+                let p = PathBuf::from(&d.path);
+                self.phone_send(vec![p]);
+            }
             "folder" => {
                 if Path::new(&d.path).exists() && !d.path.contains('"') {
                     shell("explorer.exe", Some(&format!("/select,\"{}\"", d.path)));
@@ -1782,6 +1797,7 @@ impl App {
             }
             CoreEv::Scam(l) => {
                 *self.sh.scam.borrow_mut() = Some(l);
+                self.sh.dirty.set(true);
                 self.release();
             }
             CoreEv::ShieldMsg(m) => self.toast(&m),
@@ -1845,6 +1861,9 @@ impl App {
                 self.newer = Some(r);
                 self.sh.dirty.set(true);
             }
+            CoreEv::Share => self.on_phone_change(),
+            CoreEv::ShareReady(n, fw) => self.on_phone_ready(n, fw),
+            CoreEv::ShareFiles(v) => self.phone_send(v),
             CoreEv::Hello { ok, enable } => self.on_hello(ok, enable),
             CoreEv::Marks(r) => self.on_marks(r),
             e @ (CoreEv::BackupSaved(_) | CoreEv::BackupPicked(_) | CoreEv::BackupOpened(_)) => self.on_backup(e),
@@ -1939,6 +1958,7 @@ impl App {
         self.save_session();
         self.auto_sleep();
         self.auto_lock();
+        self.phone_tick();
         let now = Instant::now();
         self.side_fit();
         for a in self.pair_now().map(|p| vec![p.l, p.r]).unwrap_or(vec![self.active]) {
@@ -2045,7 +2065,7 @@ impl App {
         }
         // aria2 tải tiếp được ở lần mở sau, các kiểu khác thì mất -> hỏi trước
         let private = self.sh.private.get();
-        let losing = self.dls.iter().filter(|d| matches!(d.st, St::Active | St::Post | St::Meta) && (private || !matches!(d.kind, Kind::Aria { .. } | Kind::Torrent { .. }))).count();
+        let losing = self.dls.iter().filter(|d| matches!(d.st, St::Active | St::Post | St::Meta) && (private || !matches!(d.kind, Kind::Aria { .. } | Kind::Torrent { .. }))).count() + self.phone.srv.as_ref().map_or(0, |s| s.active());
         if losing > 0 && !force && !self.asked_close && self.ui_ready {
             self.asked_close = true;
             self.set_fullscreen(false);
@@ -2083,6 +2103,7 @@ impl App {
                 _ => {}
             }
         }
+        self.phone.srv = None;
         let wipe = self.cfg.clear_on_exit && !private;
         self.finish_session(wipe);
         if let (true, Some(h)) = (wipe, &mut self.hist) {

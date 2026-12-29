@@ -18,7 +18,7 @@ pub fn dir() -> std::path::PathBuf {
 
 pub fn log(s: &str) {
     let _ = std::fs::create_dir_all(dir());
-    let name = if std::env::args().any(|a| a == "--private") { "an-danh-4.txt" } else { "ket-qua-10.txt" };
+    let name = if std::env::args().any(|a| a == "--private") { "an-danh-4.txt" } else { "ket-qua-11.txt" };
     if let Ok(mut f) = std::fs::File::options().create(true).append(true).open(dir().join(name)) {
         let _ = writeln!(f, "{s}");
     }
@@ -200,7 +200,7 @@ impl App {
         let hwnd = self.sh.hwnd.get();
         let idle = self.cur().is_some_and(|t| !t.loading);
         let stage_file = dir().join("giai-doan.txt");
-        let stage: u32 = std::fs::read_to_string(&stage_file).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(5);
+        let stage: u32 = std::fs::read_to_string(&stage_file).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(6);
         let set_stage = |n: u32| {
             let _ = std::fs::write(&stage_file, n.to_string());
         };
@@ -696,6 +696,127 @@ impl App {
             (5, 7) => {
                 if secs(4) {
                     log(&format!("tổng đã chặn: {}", self.sh.blocked_total.get()));
+                    log("===== xong");
+                    self.on_close(true);
+                    next = true;
+                }
+            }
+            // ---- vòng 11: gửi nhận với điện thoại (chỉ dùng 127.0.0.1 nên Windows không hỏi tường lửa)
+            (6, 1) => {
+                log(&format!("mạng tìm thấy: {:?}", super::share::nets()));
+                log(&format!("tường lửa với bản thử này: {:?} (cần Missing)", super::share::firewall()));
+                // không đụng tới thư mục Tải xuống thật
+                self.cfg.download_dir = dir().join("tai-ve").display().to_string();
+                self.t_nav("https://example.com/");
+                self.t_ui(json!({"t":"panel","v":"share"}));
+                next = true;
+            }
+            (6, 2) => {
+                if secs(4) {
+                    log(&format!("bảng lần đầu: mạng={:?} tường lửa={:?} đã mở máy chủ={} (cần false)", self.phone.nets, self.phone.fw, self.phone.srv.is_some()));
+                    shot(hwnd, "s2-lan-dau");
+                    self.phone.nets = vec![("Thử".into(), std::net::Ipv4Addr::LOCALHOST)];
+                    self.phone.ip = Some(std::net::Ipv4Addr::LOCALHOST);
+                    self.phone_start();
+                    self.push_phone();
+                    let f = dir().join("Bản vẽ thử.pdf");
+                    let _ = std::fs::write(&f, vec![7u8; 3_000_000]);
+                    self.phone_send(vec![f, dir()]);
+                    self.t_ui(json!({"t":"shpage"}));
+                    self.t_ui(json!({"t":"shtext","v":"Chữ từ máy tính"}));
+                    let Some(s) = &self.phone.srv else { log("KHÔNG mở được máy chủ"); next = true; return };
+                    log(&format!("máy chủ: {} file đang gửi: {:?}", s.url(), s.outs().iter().map(|o| (&o.name, o.size)).collect::<Vec<_>>()));
+                    let (addr, tok) = (s.addr, s.url().rsplit('/').next().unwrap_or("").to_string());
+                    std::thread::spawn(move || {
+                        use std::io::Read;
+                        let post = |uid: &str, name: &str, size: usize, at: usize, body: &[u8]| -> String {
+                            let q: String = url::form_urlencoded::byte_serialize(name.as_bytes()).collect();
+                            let run = || -> std::io::Result<String> {
+                                let mut c = std::net::TcpStream::connect(addr)?;
+                                write!(c, "POST /{tok}/u/{uid}?name={q}&size={size}&at={at} HTTP/1.1\r\nHost: {addr}\r\nContent-Length: {}\r\n\r\n", body.len())?;
+                                c.write_all(body)?;
+                                c.shutdown(std::net::Shutdown::Write)?;
+                                let mut s = String::new();
+                                c.read_to_string(&mut s)?;
+                                Ok(s)
+                            };
+                            run().map(|s| format!("{} {}", s.lines().next().unwrap_or(""), s.lines().last().unwrap_or(""))).unwrap_or_else(|e| e.to_string())
+                        };
+                        let big: Vec<u8> = (0..40_000_000u32).map(|x| (x % 251) as u8).collect();
+                        let t = Instant::now();
+                        for k in 0..5 {
+                            log(&format!("  khúc {k}: {}", post("00000000000000a1", "Ảnh công trường.jpg", big.len(), k * 8_000_000, &big[k * 8_000_000..(k + 1) * 8_000_000])));
+                        }
+                        log(&format!("  40 MB trong {} ms", t.elapsed().as_millis()));
+                        log(&format!("  trùng tên: {}", post("00000000000000a2", "Ảnh công trường.jpg", 3, 0, b"abc")));
+                        log(&format!("  tên thiết bị Windows: {}", post("00000000000000a3", "CON.txt", 3, 0, b"abc")));
+                        log(&format!("  file chạy được: {}", post("00000000000000a4", "cai-dat.exe", 3, 0, b"abc")));
+                        log(&format!("  đường dẫn lạ: {}", post("00000000000000a5", "..\\..\\x:y.txt", 3, 0, b"abc")));
+                        log(&format!("  file dở dang: {}", post("00000000000000a6", "do-dang.bin", 9_000_000, 0, &big[..6_000_000])));
+                    });
+                    next = true;
+                }
+            }
+            (6, 3) => {
+                if secs(6) {
+                    let d = self.phone_dir();
+                    let mut v: Vec<_> = std::fs::read_dir(&d).map(|r| r.flatten().map(|f| (f.file_name().to_string_lossy().into_owned(), f.metadata().map(|m| m.len()).unwrap_or(0))).collect()).unwrap_or_default();
+                    v.sort();
+                    log(&format!("thư mục nhận {}: {v:?}", d.display()));
+                    let ok = std::fs::read(d.join("Ảnh công trường.jpg")).map(|b| b.len() == 40_000_000 && b.iter().enumerate().all(|(i, x)| *x == (i % 251) as u8)).unwrap_or(false);
+                    log(&format!("  nội dung file 40 MB khớp: {ok}"));
+                    log(&format!("  dấu tải từ Internet ở file .exe: {:?}, ở ảnh: {:?}", std::fs::read_to_string(format!("{}:Zone.Identifier", d.join("cai-dat.exe").display())).is_ok(), std::fs::read_to_string(format!("{}:Zone.Identifier", d.join("Ảnh công trường.jpg").display())).is_ok()));
+                    shot(hwnd, "s3-dang-noi");
+                    if let Some(u) = self.phone.srv.as_ref().map(|s| s.url()) {
+                        self.t_nav(&u);
+                    }
+                    next = true;
+                }
+            }
+            (6, 4) => {
+                if secs(4) {
+                    self.t_state("trang dành cho điện thoại");
+                    self.t_eval("  nội dung", "document.body.innerText.replace(/\\s+/g,' ').slice(0,400)");
+                    self.t_eval("  gửi chữ", "(()=>{document.getElementById('tx').value='Chữ từ điện thoại';document.getElementById('ts').click();return 1})()");
+                    next = true;
+                }
+            }
+            (6, 5) => {
+                if secs(2) {
+                    log(&format!("chữ nhận được: {:?}, thiết bị: {:?}", self.phone.srv.as_ref().map(|s| s.texts()), self.phone.srv.as_ref().map(|s| s.devices())));
+                    shot(hwnd, "s5-trang-dien-thoai");
+                    self.t_eval("  bấm tải về", "(()=>{document.querySelector('#files a[download]').click();return 1})()");
+                    next = true;
+                }
+            }
+            (6, 6) => {
+                if secs(5) {
+                    log(&format!("số lần đã tải: {:?}", self.phone.srv.as_ref().map(|s| s.outs().iter().map(|o| o.times).collect::<Vec<_>>())));
+                    log(&format!("danh sách tải: {:?}", self.dls.iter().map(|d| (&d.name, d.done, d.total)).collect::<Vec<_>>()));
+                    self.t_ui(json!({"t":"shstop"}));
+                    next = true;
+                }
+            }
+            (6, 7) => {
+                if secs(2) {
+                    let v: Vec<_> = std::fs::read_dir(self.phone_dir()).map(|r| r.flatten().map(|f| f.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".part")).collect()).unwrap_or_default();
+                    log(&format!("đã tắt: máy chủ còn mở={} file dở còn lại={v:?} (cần false và rỗng)", self.phone.srv.is_some()));
+                    self.t_ui(json!({"t":"panel","v":"share"}));
+                    next = true;
+                }
+            }
+            (6, 8) => {
+                if secs(3) {
+                    log(&format!("mở lại bảng sau khi tắt: máy chủ={} (cần false)", self.phone.srv.is_some()));
+                    shot(hwnd, "s8-da-tat");
+                    self.t_ui(json!({"t":"set","k":"theme","v":"dark"}));
+                    self.t_ui(json!({"t":"panel","v":"settings"}));
+                    next = true;
+                }
+            }
+            (6, 9) => {
+                if secs(2) {
+                    shot(hwnd, "s9-menu");
                     log("===== xong");
                     self.on_close(true);
                     next = true;

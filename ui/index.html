@@ -146,6 +146,14 @@ h3{font-size:13px;font-weight:650;margin:0 0 10px}
 .dl.error .m{color:var(--bad)}
 .dl canvas{width:100%;height:10px;display:block;margin:7px 0 6px;border-radius:3px}
 .dl .a{display:flex;gap:4px;margin:4px 0 0 -8px;flex-wrap:wrap}
+.shq{display:flex;gap:16px;align-items:center}.shq>div{min-width:0}.shq p{margin:4px 0 0}#shdev.on{color:var(--acc);font-weight:600}
+.qr{width:148px;height:148px;flex:none;background:#fff;border-radius:10px;fill:#000;stroke:none;shape-rendering:crispEdges}
+.shu{display:flex;align-items:center;gap:4px;margin:12px 0 0}.shu code{flex:1;font:600 13px ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:text}
+.shn{display:grid;gap:5px;margin-top:10px;font-size:12px;color:var(--mute)}
+.shx{margin-top:14px;display:grid;gap:8px}.shx textarea{height:auto;padding:8px 12px;resize:vertical;font:inherit}
+.shtx{white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto;user-select:text}
+#panel.over #shd{outline:2px dashed var(--acc);outline-offset:6px;border-radius:9px}
+.dl progress{display:block;width:100%;height:6px;margin:6px 0;appearance:none;border:0;border-radius:3px;overflow:hidden;background:var(--line)}.dl progress::-webkit-progress-bar{background:var(--line)}.dl progress::-webkit-progress-value{background:var(--acc)}
 .lk{color:var(--acc);font-weight:600;padding:3px 8px}
 .lk:hover{background:var(--soft)}
 .fl{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:9px;margin:8px 0;padding:4px 0}
@@ -345,6 +353,7 @@ ul{margin:0 0 12px;padding-left:18px}li{margin:3px 0}
   <button id="bsplit" class="ib" data-i="split"></button>
   <button id="bvideo" class="ib" title="Tải video trên trang này" data-i="video"></button>
   <button id="bdl" class="ib" title="Tải xuống (Ctrl+J)" data-i="down"></button>
+  <button id="bshare" class="ib" title="Đang nối với điện thoại" data-i="phone" hidden></button>
   <button id="bext" class="ib" title="Tiện ích" data-i="puzzle"></button>
   <button id="bpriv" class="ib" title="Cửa sổ ẩn danh (Ctrl+Shift+N)" data-i="mask"></button>
   <button id="bset" class="ib" title="Menu và cài đặt" data-i="gear"></button>
@@ -366,7 +375,7 @@ const T=(s,...a)=>{const k=s.join("{}");return fill(EN[k]??k,a)};
 const PAT=Object.keys(EN).filter(k=>k.includes("{}")&&k.replace(/\{\}|\W/g,"").length>3).sort((a,b)=>b.length-a.length).map(k=>[new RegExp("^"+k.split("{}").map(x=>x.replace(/[.*+?^$()|[\]\\{}]/g,"\\$&")).join("([^]*?)")+"$"),EN[k]]);
 const tr=s=>{if(!s||LC==="vi")return s||"";if(EN[s])return EN[s];for(const[r,e]of PAT){const m=r.exec(s);if(m)return fill(e,m.slice(1).map(tr))}return s};
 if(LC!=="vi")for(const e of document.body.querySelectorAll("*")){for(const a of["title","placeholder","aria-label"])if(e.hasAttribute(a))e.setAttribute(a,tr(e.getAttribute(a)));if(!e.children.length&&e.textContent.trim()&&e.tagName!=="SCRIPT")e.textContent=tr(e.textContent)}
-const P={split:"M2.500 3.500h13v11h-13zM9 3.500v11",out:"M10.500 3H15v4.500M15 3L8.500 9.500M7.500 4H3v11h11v-4.500",minus:"M3 9h12",plus:"M9 3v12M3 9h12",x:"M4 4l10 10M14 4L4 14",min:"M1 9h16",max:"M2 2h14v14H2z",rest:"M2 5h11v11H2zM5 5V2h11v11h-3",back:"M11 4L6 9l5 5",fwd:"M7 4l5 5-5 5",reload:"M15 9a6 6 0 1 1-1.8-4.3M15 2.5v3h-3",stop:"M5 5l8 8M13 5l-8 8",
+const P={phone:"M5.500 2h7a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM8 13.500h2",split:"M2.500 3.500h13v11h-13zM9 3.500v11",out:"M10.500 3H15v4.500M15 3L8.500 9.500M7.500 4H3v11h11v-4.500",minus:"M3 9h12",plus:"M9 3v12M3 9h12",x:"M4 4l10 10M14 4L4 14",min:"M1 9h16",max:"M2 2h14v14H2z",rest:"M2 5h11v11H2zM5 5V2h11v11h-3",back:"M11 4L6 9l5 5",fwd:"M7 4l5 5-5 5",reload:"M15 9a6 6 0 1 1-1.8-4.3M15 2.5v3h-3",stop:"M5 5l8 8M13 5l-8 8",
 star:"M9 2.2l2.1 4.3 4.7.7-3.4 3.3.8 4.7L9 13l-4.200 2.200.8-4.700L2.200 7.200l4.700-.700z",down:"M9 2.500v8M5.500 7.500L9 11l3.500-3.500M3 14.500h12",video:"M2.500 4.500h13v9h-13zM7.500 7v4l3.500-2z",gear:"M3 5h6M13 5h2M3 13h2M9 13h6M11 3.200v3.600M7 11.200v3.600",
 mask:"M2 8.500h14M5 8.500l1-5h6l1 5M3.500 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M10.500 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7.500 12h3",lock:"M4.500 8h9v7h-9zM6.500 8V5.500a2.500 2.500 0 0 1 5 0V8",warn:"M9 2.500l7 12.500H2zM9 7.500v3.500M9 13v.1",find:"M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3M11.700 11.700L15 15",
 shield:"M9 2l6 2v5c0 3.500-2.500 6-6 7-3.500-1-6-3.500-6-7V4z",ok:"M6.300 9l2 2 3.500-4",lang:"M2 4.500h8M6 2.500v2M8.500 4.500c-.8 3.200-3 5.500-5.800 7M4 7c1 1.800 2.600 3.200 4.500 4M8.500 15.500l3.500-8 3.500 8M9.700 13h4.600",cam:"M2 5.500h3l1.200-2h5.600l1.200 2h3v9H2zM9 7.500a2.600 2.600 0 1 0 0 5.200a2.600 2.600 0 1 0 0-5.200",pip:"M2 3.500h14v11H2zM9 9h5v3.500H9z",vol:"M2.500 7v4h2.500l3.500 3V4L5 7zM11.500 6.500a3.500 3.500 0 0 1 0 5M13.500 4.500a6.300 6.300 0 0 1 0 9",mut:"M2.500 7v4h2.500l3.500 3V4L5 7zM12 7l4 4M16 7l-4 4",clock:"M9 2.500a6.500 6.500 0 1 0 0 13a6.500 6.500 0 1 0 0-13M9 5.500V9l2.500 1.500",folder:"M2 5a1 1 0 0 1 1-1h4l1.500 2H15a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z",chev:"M7 4.500l4.500 4.500L7 13.500",pen:"M3 15l.8-3.200L12.500 3l2.500 2.500-8.800 8.700zM11 4.500L13.500 7",key:"M6.500 8.500a3.500 3.500 0 1 0 0 .1M10 8.500h6M13.500 8.500v3",book:"M9 4.500C7.500 3.300 5 3 2.500 3.200v11C5 14 7.500 14.300 9 15.500c1.500-1.200 4-1.500 6.500-1.300v-11C13 3 10.500 3.300 9 4.500zM9 4.500v11",home:"M2.500 8.500L9 3l6.500 5.500M4.500 7.200V15h3.300v-4h2.400v4h3.300V7.200",img:"M2.500 3.500h13v11h-13zM2.500 12l3.500-3.500 3 3 2.500-2.500 4 4M11.500 6.700v.1",dots:"M4 9v.1M9 9v.1M14 9v.1",win:"M2.500 4h13v10h-13zM2.500 7h13",tab:"M2 14V5h5l1.500 2.500H16V14z",puzzle:"M7 3.500a1.700 1.700 0 0 1 3.400 0V5H13v3h1.300a1.700 1.700 0 0 1 0 3.400H13V15H9.800v-1.200a1.600 1.600 0 0 0-3.200 0V15H3.500V5H7z"};
@@ -442,8 +451,8 @@ function bar(){
   if(sig.sec!==sk){sig.sec=sk;sec.className=sk==="warn"||sk==="scam"?"bad":"";swap(sec,icon(sk==="scam"?"warn":sk),...(sk==="warn"?[T`Không bảo mật`]:sk==="scam"?[T`Lừa đảo`]:[]));sec.title={scam:"",puzzle:T`Trang của tiện ích`,find:"",lock:T`Kết nối được mã hoá (HTTPS)`,warn:T`Trang này không mã hoá dữ liệu. Đừng nhập mật khẩu hay số thẻ.`}[sk]}
   const on=S.cfg.adblock&&!S.siteOff,sh=$("#shield");sh.hidden=!/^http/.test(S.url);sh.className=on?"":"off";
   swap(sh,on?icon("shield","ok"):icon("shield"),on?String(S.blocked):T`Tắt`);sh.title=on?T`Đã chặn ${S.blocked} quảng cáo và trình theo dõi trên trang này`:T`Chặn quảng cáo đang tắt ở trang này`;
-  $("#star").hidden=!S.url;$("#star").className=S.marked?"on":"";
-  for(const[b,p]of[["#bvideo","video"],["#bdl","downloads"],["#bset","settings"],["#bext","ext"]])$(b).classList.toggle("on",S.panel===p);
+  $("#bshare").hidden=!S.sharing;$("#star").hidden=!S.url;$("#star").className=S.marked?"on":"";
+  for(const[b,p]of[["#bvideo","video"],["#bdl","downloads"],["#bset","settings"],["#bext","ext"],["#bshare","share"]])$(b).classList.toggle("on",S.panel===p);
   const duo=S.pairs.some(p=>p.l===S.active||p.r===S.active),bs=$("#bsplit");bs.classList.toggle("on",duo);bs.title=duo?T`Đang chia đôi. Bấm để đổi bên, chia đều hoặc thôi chia`:T`Chia đôi màn hình (F8)`;document.body.classList.toggle("fs",S.fullscreen);
   document.body.style.setProperty("--capw",VERT()?$("#strip").offsetWidth+"px":"0px");$("#bpriv").hidden=S.private;$("#bext").hidden=S.private;$("#xinst").hidden=!S.extPage;$("#badge").hidden=!S.private;document.documentElement.classList.toggle("private",S.private);
   const mx=$("#max"),mk=S.maximized?"rest":"max";if(mx.dataset.i!==mk){mx.dataset.i=mk;swap(mx,icon(mk));mx.title=S.maximized?T`Khôi phục`:T`Phóng to`}
@@ -561,7 +570,7 @@ async function bgPick(file){
     TH=null;send("bgadd",{big:draw(2560),small:draw(320,180,true)})}catch{note(T`Không đọc được ảnh này`)}}
 
 /* ---------- bảng bên ---------- */
-const TITLES={downloads:T`Tải xuống`,video:T`Tải video`,shield:T`Chặn quảng cáo và quyền`,settings:T`Menu và cài đặt`,translate:T`Dịch trang`,capture:T`Chụp trang`,history:T`Lịch sử`,marks:T`Dấu trang`,confirm:T`Đóng cửa sổ?`,ext:T`Tiện ích`,start:T`Tuỳ chỉnh trang khởi động`,reader:T`Chế độ đọc`,group:T`Nhóm tab`,sideedit:T`Trang ở thanh bên`};
+const TITLES={downloads:T`Tải xuống`,video:T`Tải video`,shield:T`Chặn quảng cáo và quyền`,settings:T`Menu và cài đặt`,translate:T`Dịch trang`,capture:T`Chụp trang`,history:T`Lịch sử`,marks:T`Dấu trang`,confirm:T`Đóng cửa sổ?`,ext:T`Tiện ích`,start:T`Tuỳ chỉnh trang khởi động`,reader:T`Chế độ đọc`,group:T`Nhóm tab`,sideedit:T`Trang ở thanh bên`,share:T`Gửi nhận với điện thoại`};
 const sw=(k,label,sub,val)=>h("button",{class:"opt",role:"switch","aria-checked":String(val),onclick:()=>send("set",{k,v:!val})},h("div",{},label,sub&&h("small",{},sub)),h("span",{class:"sw"}));
 let LQ="";
 const LN=LC==="vi"?null:new Intl.DisplayNames(["en"],{type:"language"}),lname=x=>LN?LN.of(x[0]==="jw"?"jv":x[0]):x[1];
@@ -574,10 +583,30 @@ function panel(){
   if(S.panel==="history"&&!HS.items){HS.items=[];send("hist",{q:"",skip:0})}else if(S.panel!=="history")HS={q:"",items:null,more:false};
   if(S.panel==="start"&&(!TH||TH.n!==S.look.mine.length)){TH=TH||[];TH.n=S.look.mine.length;send("bgthumbs")}
   if(S.panel==="settings"&&!SRC){SRC=[];send("bmsources")}
-  const need={downloads:[S.tools.aria2,S.installing,S.cfg.accel],video:[S.video,S.tools,S.installing,S.url,cook,subs,S.show],shield:[S.guard,S.site,S.siteOff,S.cfg.adblock,S.shieldTime,S.shieldReady,S.blocked,S.perms],reader:[S.reader],sideedit:[SE,S.side.map(x=>[x.url,x.live])],group:[S.gedit,S.groups.map(g=>[g.id,g.color,g.fold])],start:[S.look,TH&&TH.length],settings:[S.guard,S.rail,S.kw,S.tabsAt,KWE,BKS,S.home,S.look,S.zoom,S.relang,HERR,S.newer,S.sec,PINF,NM,SRC,S.isDefault,S.cfg,S.tools,S.installing,S.engines,S.toolVer,S.updating,S.updateTime],ext:[S.exts,S.extAsk,S.extMsg],translate:[S.url,S.translated,S.cfg.lang,LQ],capture:[S.show],history:[HS],marks:[S.marks,BM],confirm:[confirmN]}[S.panel];
+  const need={downloads:[S.tools.aria2,S.installing,S.cfg.accel],video:[S.video,S.tools,S.installing,S.url,cook,subs,S.show],shield:[S.guard,S.site,S.siteOff,S.cfg.adblock,S.shieldTime,S.shieldReady,S.blocked,S.perms],reader:[S.reader],sideedit:[SE,S.side.map(x=>[x.url,x.live])],group:[S.gedit,S.groups.map(g=>[g.id,g.color,g.fold])],start:[S.look,TH&&TH.length],settings:[S.guard,S.rail,S.kw,S.tabsAt,KWE,BKS,S.home,S.look,S.zoom,S.relang,HERR,S.newer,S.sec,PINF,NM,SRC,S.isDefault,S.cfg,S.tools,S.installing,S.engines,S.toolVer,S.updating,S.updateTime],ext:[S.exts,S.extAsk,S.extMsg],translate:[S.url,S.translated,S.cfg.lang,LQ],capture:[S.show],history:[HS],marks:[S.marks,BM],confirm:[confirmN],share:[SH&&[SH.st,SH.err,SH.fw,SH.url,SH.nets,SH.ip],/^https?:/.test(S.url)&&S.show==="web"]}[S.panel];
   const k=JSON.stringify([S.panel,need]);if(sig.panel===k)return;const keep=sig.panel&&sig.panel.startsWith(`["${S.panel}"`),pb=$("#pb"),top=pb.scrollTop,fk=document.activeElement?.dataset?.f;sig.panel=k;
   swap(pb,...VIEWS[S.panel]());if(keep){pb.scrollTop=top;if(fk)pb.querySelector(`[data-f="${fk}"]`)?.focus()}
-  if(S.panel==="downloads")list();
+  if(S.panel==="downloads")list();if(S.panel==="share")shList();
+}
+/* ---------- gửi nhận với điện thoại ---------- */
+let SH=null;
+/* Mã QR luôn đen trên nền trắng, kể cả giao diện tối, để máy nào cũng quét được */
+function qrPic(rows){const n=rows.length,s=document.createElementNS(NS,"svg"),p=document.createElementNS(NS,"path");let d="";rows.forEach((r,y)=>{for(const m of r.matchAll(/1+/g))d+=`M${m.index+3} ${y+3}h${m[0].length}v1h-${m[0].length}z`});
+  p.setAttribute("d",d);s.setAttribute("viewBox",`0 0 ${n+6} ${n+6}`);s.setAttribute("role","img");s.setAttribute("aria-label",T`Mã QR`);s.setAttribute("class","qr");s.append(p);return s}
+/* Cập nhật tại chỗ để nút không bị thay giữa lúc đang bấm */
+function shList(){
+  const box=$("#shl");if(!box||!SH)return;const dv=$("#shdev");
+  if(dv){const n=SH.dev.length;dv.textContent=n?T`Đã nối: ${SH.dev.map(d=>d||T`thiết bị khác`).join(", ")}`:T`Đang chờ điện thoại…`;dv.className=n?"on":"mute"}
+  const sec=(id,title,items,key,make,upd,extra)=>{let e=box.querySelector("#"+id);if(!items.length){e?.remove();return}
+    if(!e){e=h("div",{class:"sect",id},h("h3",{},title),h("div",{class:"li"}),extra);const after={shi:"#sht,#sho",sht:"#sho"}[id],o=after&&box.querySelector(after);o?o.before(e):box.append(e)}
+    const l=e.querySelector(".li"),old=new Map([...l.children].map(c=>[c.dataset.k,c]));
+    items.forEach((x,i)=>{const k=String(key(x,i));let r=old.get(k);if(!r){r=make(x);r.dataset.k=k}old.delete(k);upd?.(r,x);if(l.children[i]!==r)l.insertBefore(r,l.children[i]||null)});for(const r of old.values())r.remove()};
+  const lk=(t,l,a)=>h("button",{class:"lk",onclick:()=>send(t,a)},l),row=(n,...a)=>h("div",{class:"dl"},h("div",{class:"t",title:n},n),h("div",{class:"m"}),h("progress",{max:1,"aria-label":n}),h("div",{class:"a"},...a));
+  sec("shi",T`Nhận từ điện thoại`,SH.ins,x=>x.uid+x.st,x=>row(x.name,...(x.st==="done"?[lk("shopen",T`Mở`,{uid:x.uid}),lk("shfolder",T`Mở thư mục`,{uid:x.uid})]:[])),
+    (r,x)=>{r.querySelector(".m").textContent=x.st==="done"?size(x.size)||"0 B":x.st==="error"?T`Không lưu được, có thể ổ đĩa đã đầy`:T`${size(x.got)||"0 B"} trên ${size(x.size)}`;const p=r.querySelector("progress");p.hidden=x.st!=="active";p.value=x.size?x.got/x.size:0},h("button",{class:"lk",style:"margin:8px 0 0 -8px",onclick:()=>send("shdir")},T`Mở thư mục chứa file nhận`));
+  sec("sht",T`Chữ từ điện thoại`,SH.texts,x=>x[0],([id,t])=>h("div",{class:"dl"},h("div",{class:"shtx"},t),h("div",{class:"a"},lk("shcopy",T`Chép`,{id}),/^https?:\/\/\S+$/.test(t)&&lk("shgo",T`Mở trang`,{id}))));
+  sec("sho",T`Gửi sang điện thoại`,SH.outs,(x,i)=>x.id||"w"+i,x=>row(x.name,x.id?lk("shrm",T`Bỏ khỏi danh sách`,{id:x.id}):null),
+    (r,x)=>{const going=x.sent>0&&x.sent<x.size;r.querySelector(".m").textContent=!x.id?T`Sẽ gửi khi bật`:going?T`${size(x.sent)} trên ${size(x.size)}`:(size(x.size)||"0 B")+", "+(x.times?T`điện thoại đã tải`:T`chờ điện thoại tải`);const p=r.querySelector("progress");p.hidden=!going;p.value=x.size?x.sent/x.size:0});
 }
 const twice=(cmd,label,ask=T`Bấm lần nữa để xoá`)=>h("button",{class:"btn bad",onclick:e=>{const b=e.currentTarget;if(b.dataset.s){send(cmd);b.disabled=true;b.textContent=T`Đang xoá…`;setTimeout(()=>{b.disabled=false;delete b.dataset.s;b.textContent=label},2500)}else{b.dataset.s=1;b.textContent=ask}}},label);
 const when=t=>t?new Date(t*1000).toLocaleString(LC,{dateStyle:"short",timeStyle:"short"}):T`chưa lần nào`;
@@ -586,8 +615,25 @@ const inst=(names,label)=>{const busy=names.filter(n=>n in S.installing);
   return h("button",{class:"btn wide",onclick:()=>send("install",{names})},label)};
 /* Ba lớp bảo vệ thêm, hiện ở cả bảng lá chắn lẫn trang cài đặt */
 const guards=()=>{const g=S.guard;return[sw("cookies",T`Ẩn bảng hỏi cookie`,S.cfg.adblock?T`Đa số trang. Có hiệu lực ở lần tải trang sau.`:T`Cần bật chặn quảng cáo`,g.cookies&&S.cfg.adblock),sw("links",T`Gỡ mã theo dõi trong link`,T`Bỏ utm_source, fbclid, gclid… khi mở trang và khi chép địa chỉ`,g.links),
-  sw("scam",T`Cảnh báo trang lừa đảo`,g.scams?T`${g.scams.toLocaleString(LC)} trang, cập nhật ${when(g.scamTime)}. Đối chiếu ngay trên máy.`:T`Đang nạp…`,g.scam)]};
+  sw("scam",T`Cảnh báo trang lừa đảo`,g.scams?T`${g.scams.toLocaleString(LC)} trang, tự cập nhật, mới nhất ${when(g.scamTime)}. Đối chiếu ngay trên máy.`:T`Đang nạp…`,g.scam)]};
 const VIEWS={
+  share(){
+    const x=SH||{st:"wait"},b=(t,l,c="btn")=>h("button",{class:c,onclick:()=>send(t)},l),lists=h("div",{id:"shl"});
+    const say={wait:[h("p",{class:"mute",role:"status"},T`Đang tìm mạng Wi-Fi…`)],
+      nonet:[h("p",{},T`Máy tính chưa nối mạng nội bộ.`),h("p",{class:"mute"},T`Nối máy tính vào cùng Wi-Fi với điện thoại, hoặc bật Điểm truy cập di động trong Windows rồi cho điện thoại nối vào.`),h("div",{class:"row"},b("shretry",T`Thử lại`))],
+      fw:[h("p",{},T`Lần đầu, Windows cần bạn cho phép điện thoại kết nối vào D-Browser.`),h("p",{class:"mute"},T`Windows sẽ hỏi quyền quản trị, bạn bấm Có. Quyền này chỉ dành cho máy trong cùng mạng, không mở ra Internet.`),h("div",{class:"row"},b("shfw",T`Cho phép`),b("shskip",T`Bỏ qua bước này`,"btn sec"))],
+      off:[h("p",{},T`Đang tắt. Điện thoại không kết nối được vào máy này.`),h("div",{class:"row"},b("shretry",T`Bật lại`))],
+      err:[h("p",{role:"alert"},tr(x.err||"")),h("div",{class:"row"},b("shretry",T`Thử lại`))]}[x.st];
+    if(say)return[...say,lists];
+    const tx=h("textarea",{class:"in",rows:2,"data-f":"shx",placeholder:T`Gõ hoặc dán chữ, link…`,"aria-label":T`Chữ gửi sang điện thoại`}),go=()=>{if(tx.value.trim()){send("shtext",{v:tx.value});tx.value=""}};
+    tx.onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();go()}};
+    return[h("div",{class:"shq"},qrPic(x.qr),h("div",{},h("b",{},T`Quét bằng camera điện thoại`),h("p",{class:"mute"},T`Điện thoại phải nối cùng Wi-Fi với máy tính. Không cần cài ứng dụng.`),h("p",{id:"shdev",role:"status"}))),
+      h("div",{class:"shu"},h("code",{},x.url.replace("http://","")),b("shurl",T`Chép`,"lk")),
+      x.nets.length>1&&h("label",{class:"shn"},T`Mạng đang dùng`,h("select",{class:"in","data-f":"ship",onchange:e=>send("ship",{ip:e.target.value})},x.nets.map(([n,i])=>h("option",{value:i,selected:i===x.ip},n+" ("+i+")")))),
+      h("div",{class:"sect",id:"shd"},h("button",{class:"btn wide",onclick:()=>send("shpick")},T`Chọn file gửi sang điện thoại`),h("p",{class:"mute",style:"margin:8px 0 0"},T`Hoặc kéo file thả vào đây.`)),
+      h("div",{class:"shx"},tx,h("div",{class:"row"},h("button",{class:"btn sec",onclick:go},T`Gửi chữ`),/^https?:/.test(S.url)&&S.show==="web"&&b("shpage",T`Gửi link trang đang mở`,"btn sec"))),
+      lists,
+      h("div",{class:"sect"},!x.fw&&h("p",{},T`Điện thoại không mở được trang? Windows có thể đang chặn.`,h("button",{class:"lk",onclick:()=>send("shfw")},T`Cho phép qua tường lửa`)),h("p",{class:"mute"},T`Chỉ nên dùng ở mạng bạn tin cậy như nhà hoặc văn phòng. Tự tắt sau 20 phút không dùng.`),h("div",{class:"row"},b("shstop",T`Tắt kết nối`,"btn sec")))].filter(Boolean)},
   downloads(){
     const u=h("input",{class:"in",placeholder:T`Dán link hoặc magnet…`,"data-f":"add","aria-label":T`Link cần tải`});
     return[S.tools.aria2?null:h("div",{style:"margin-bottom:16px"},h("p",{},T`Cài aria2 để tải file lớn bằng nhiều kết nối song song.`),inst(["aria2"],T`Cài aria2 (2,4 MB)`)),
@@ -617,7 +663,7 @@ const VIEWS={
   settings(){
     const c=S.cfg,all=["aria2","yt-dlp","ffmpeg","deno"],miss=all.filter(n=>!S.tools[n]);
     const act=(i,l,f)=>h("button",{onclick:f},icon(i),l),pan=v=>()=>send("panel",{v});
-    return[h("div",{class:"mg"},act("win",T`Cửa sổ mới`,()=>send("window")),S.private?null:act("mask",T`Ẩn danh`,()=>send("private")),S.private?null:act("clock",T`Lịch sử`,pan("history")),act("star",T`Dấu trang`,pan("marks")),act("down",T`Tải xuống`,pan("downloads")),act("lang",T`Dịch trang`,pan("translate")),act("cam",T`Chụp trang`,pan("capture")),act("book",T`Chế độ đọc`,()=>send("reader")),act("split",T`Chia đôi`,()=>send("split")),act("pip",T`Video nổi`,()=>send("pip")),S.private?null:act("puzzle",T`Tiện ích`,pan("ext"))),
+    return[h("div",{class:"mg"},act("win",T`Cửa sổ mới`,()=>send("window")),S.private?null:act("mask",T`Ẩn danh`,()=>send("private")),S.private?null:act("clock",T`Lịch sử`,pan("history")),act("star",T`Dấu trang`,pan("marks")),act("down",T`Tải xuống`,pan("downloads")),act("lang",T`Dịch trang`,pan("translate")),act("phone",T`Điện thoại`,pan("share")),act("cam",T`Chụp trang`,pan("capture")),act("book",T`Chế độ đọc`,()=>send("reader")),act("split",T`Chia đôi`,()=>send("split")),act("pip",T`Video nổi`,()=>send("pip")),S.private?null:act("puzzle",T`Tiện ích`,pan("ext"))),
       h("div",{class:"zr"},h("span",{},T`Thu phóng`),h("button",{class:"ib",title:T`Thu nhỏ (Ctrl+−)`,disabled:S.show!=="web",onclick:()=>send("zoom",{d:-1})},icon("minus")),h("button",{class:"zn",title:T`Về mức mặc định (Ctrl+0)`,disabled:S.show!=="web",onclick:()=>send("zoom",{d:0})},(S.show==="web"?S.zoom.now:S.zoom.def)+"%"),h("button",{class:"ib",title:T`Phóng to (Ctrl++)`,disabled:S.show!=="web",onclick:()=>send("zoom",{d:1})},icon("plus"))),
       S.private?null:lookView(),S.private?null:homeView(),
       S.private?null:h("div",{class:"sect"},h("h3",{},T`Trình duyệt mặc định`),h("p",{class:"mute"},S.isDefault?T`D-Browser đang là trình duyệt mặc định.`:T`Bấm nút dưới đây, rồi chọn D-Browser trong trang Cài đặt của Windows vừa hiện ra. Ở đó cũng chọn được ứng dụng mở link magnet và file .torrent.`),h("button",{class:"btn sec",onclick:()=>send("defbrowser")},S.isDefault?T`Mở cài đặt mặc định`:T`Đặt làm mặc định`)),
@@ -847,7 +893,7 @@ function list(){
     m.textContent=d.st==="error"?tr(d.error):d.st==="done"?[size(d.total),d.url].filter(Boolean).join(" · "):d.st==="post"?T`Đang ghép và chuyển định dạng…`:d.st==="paused"?T`Tạm dừng · ${of}`:d.st==="meta"?T`Đang lấy thông tin torrent`+(d.conns?T` · ${d.conns} kết nối`:"…"):d.st==="pick"?T`Chọn file cần tải`:d.st==="seed"?T`Đã tải xong, đang chia sẻ lại · ${size(d.bt?.up)||"0 B"}/s`:[of||T`Đang chuẩn bị…`,d.speed>0&&size(d.speed)+"/s",eta,d.conns>1&&T`${d.conns} kết nối`,d.bt?.seeders>0&&T`${d.bt.seeders} nguồn đủ`].filter(Boolean).join(" · ");
     cv.hidden=["done","error","meta","pick","seed"].includes(d.st);if(!cv.hidden)draw(cv,d);
     const k=d.st+d.kind;if(a.dataset.k!==k){a.dataset.k=k;e.querySelector(".fl")?.remove();if(d.st==="pick")e.insertBefore(picker(d),a);const o=(op,l)=>h("button",{class:"lk",onclick:()=>send("dl",{op,id:d.id})},l);
-      swap(a,...({active:[d.kind!=="video"&&o("pause",T`Tạm dừng`),o("cancel",T`Huỷ`)],post:[o("cancel",T`Huỷ`)],meta:[o("cancel",T`Huỷ`)],pick:[h("button",{class:"btn",onclick:()=>send("pick",{id:d.id,files:[...e.querySelectorAll(".fl input[value]:checked")].map(x=>+x.value)})},T`Tải các file đã chọn`),o("cancel",T`Huỷ`)],seed:[o("folder",T`Mở thư mục`),o("stopseed",T`Ngừng chia sẻ`)],paused:[o("resume",T`Tiếp tục`),o("cancel",T`Huỷ`)],done:[o("open",T`Mở`),o("folder",T`Mở thư mục`),o("cancel",T`Xoá khỏi danh sách`)],
+      swap(a,...({active:[d.kind!=="video"&&o("pause",T`Tạm dừng`),o("cancel",T`Huỷ`)],post:[o("cancel",T`Huỷ`)],meta:[o("cancel",T`Huỷ`)],pick:[h("button",{class:"btn",onclick:()=>send("pick",{id:d.id,files:[...e.querySelectorAll(".fl input[value]:checked")].map(x=>+x.value)})},T`Tải các file đã chọn`),o("cancel",T`Huỷ`)],seed:[o("folder",T`Mở thư mục`),o("stopseed",T`Ngừng chia sẻ`)],paused:[o("resume",T`Tiếp tục`),o("cancel",T`Huỷ`)],done:[o("open",T`Mở`),o("folder",T`Mở thư mục`),d.kind!=="torrent"&&o("phone",T`Gửi sang điện thoại`),o("cancel",T`Xoá khỏi danh sách`)],
         error:[o("retry",T`Thử lại`),d.kind==="aria"&&o("native",T`Tải bằng trình duyệt`),o("cancel",T`Bỏ`)]}[d.st]).filter(Boolean))}
   });
   for(const e of old.values())e.remove();
@@ -872,6 +918,7 @@ function on(m){
   else if(m.t==="sideok"){SE=null;send("panel",{v:""})}
   else if(m.t==="sidebad"){const e=$(".sef .err");if(e)e.textContent=tr(m.e)}
   else if(m.t==="dls"){D=m.items;list()}
+  else if(m.t==="share"){SH=m;if(S)panel(),S.panel==="share"&&shList()}
   else if(m.t==="icon"){icons[m.id]=m.data;if(S)strip()}
   else if(m.t==="toast")note(tr(m.text));
   else if(m.t==="sug")sgShow(m);
@@ -902,7 +949,7 @@ const cl=(s,f)=>$(s).addEventListener("click",f);
 $("#strip").addEventListener("mousedown",e=>{if(e.button||e.target.closest("button,.tab"))return;send(e.detail===2?"max":"drag")});
 cl("#plus",()=>send("newtab"));cl("#min",()=>send("min"));cl("#max",()=>send("max"));cl("#exit",()=>send("exit"));
 cl("#home",()=>send("home"));cl("#rd",()=>send("reader"));cl("#aa",tog("reader"));cl("#zm",()=>send("zoom",{d:0}));cl("#back",()=>send("back"));cl("#fwd",()=>send("fwd"));cl("#rel",()=>send($("#rel").dataset.i));
-cl("#shield",tog("shield"));cl("#star",()=>send("mark"));cl("#bvideo",tog("video"));cl("#bdl",tog("downloads"));cl("#bset",tog("settings"));cl("#bext",tog("ext"));cl("#pback",()=>send("extclose"));cl("#xinst",()=>send("extget"));cl("#bpriv",()=>send("private"));cl("#pclose",()=>{if(S.panel==="confirm")send("keepopen");send("panel",{v:""})});
+cl("#shield",tog("shield"));cl("#star",()=>send("mark"));cl("#bvideo",tog("video"));cl("#bdl",tog("downloads"));cl("#bset",tog("settings"));cl("#bext",tog("ext"));cl("#bshare",tog("share"));cl("#pback",()=>send("extclose"));cl("#xinst",()=>send("extget"));cl("#bpriv",()=>send("private"));cl("#pclose",()=>{if(S.panel==="confirm")send("keepopen");send("panel",{v:""})});
 const U=$("#url");
 cl("#bsplit",()=>send(S.pairs.some(p=>p.l===S.active||p.r===S.active)?"splitmenu":"split"));
 for(const q of["#p1","#p2"])cl(q,e=>{const id=+e.currentTarget.dataset.id;if(id!==S.active)send("select",{id})});
@@ -916,7 +963,10 @@ U.addEventListener("blur",()=>{U.dataset.edit="";U.value=pretty(S?.url||"")});
 U.addEventListener("input",()=>U.dataset.edit="1");
 U.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing&&U.value.trim()){const v=U.value;U.dataset.edit="";U.blur();send("nav",{v})}else if(e.key==="Escape"){U.dataset.edit="";U.value=S.url;U.select()}});
 addEventListener("blur",()=>{if(document.activeElement===U)U.blur()});
-addEventListener("dragover",e=>e.preventDefault());addEventListener("drop",e=>e.preventDefault());
+addEventListener("dragover",e=>{e.preventDefault();if(S?.panel==="share"&&e.dataTransfer.types.includes("Files"))$("#panel").classList.add("over")});
+addEventListener("dragleave",e=>{if(!e.relatedTarget)$("#panel").classList.remove("over")});
+/* Trang giao diện không biết đường dẫn file; WebView2 chuyển thẳng đường dẫn cho phần Rust */
+addEventListener("drop",e=>{e.preventDefault();$("#panel").classList.remove("over");const f=[...e.dataTransfer.files];if(f.length&&S&&!S.locked&&S.panel==="share")chrome.webview.postMessageWithAdditionalObjects({t:"shdrop"},f)});
 window.chrome?.webview?.addEventListener("message",e=>on(e.data));
 send("ready");
 </script>

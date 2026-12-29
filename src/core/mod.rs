@@ -21,6 +21,7 @@ pub mod sidebar;
 pub mod split;
 pub mod start;
 pub mod stitch;
+pub mod share;
 pub mod shield;
 pub mod tools;
 pub mod translate;
@@ -58,6 +59,10 @@ pub enum CoreEv {
     VideoInfo { url: String, result: Result<video::Info, String> },
     Video { key: u32, ev: video::Progress },
     Folder(String),
+    /// Có thay đổi ở phần gửi nhận file với điện thoại.
+    Share,
+    ShareReady(Vec<(String, std::net::Ipv4Addr)>, share::Fw),
+    ShareFiles(Vec<std::path::PathBuf>),
 }
 
 /// Kênh gửi sự kiện, kèm hàm "đánh thức" vòng lặp thông điệp của cửa sổ.

@@ -8,6 +8,7 @@ mod multi;
 mod page_tools;
 mod pages;
 mod secure;
+mod share;
 mod start;
 mod workspace;
 #[cfg(feature = "selftest")]
@@ -55,6 +56,8 @@ pub enum Ev {
     Env(Option<ICoreWebView2Environment>),
     UiView(ICoreWebView2Controller),
     UiMsg(String),
+    /// File kéo thả vào bảng gửi sang điện thoại.
+    UiFiles(Vec<std::path::PathBuf>),
     TabView(u32, Option<ICoreWebView2Controller>, After),
     Upgrade { id: u32, from: String, to: String },
     /// Mở lại bằng địa chỉ đã gỡ mã theo dõi.

@@ -27,7 +27,7 @@ Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll`
 ## Bảo vệ
 
 - **Chặn quảng cáo, theo dõi**: `adblock-rust` (Brave) với EasyList, EasyPrivacy, uBlock Origin, ABPVN; tự cập nhật khi mở trình duyệt nếu bản đang dùng cũ hơn 6 giờ.
-- **Cảnh báo lừa đảo**: khoảng 135.000 trang lừa đảo, giả mạo, phát tán mã độc, lấy từ hostsVN (trang nhắm vào người Việt) và HaGeZi Threat Intelligence Feeds; tự cập nhật khi cũ hơn 12 giờ. Đối chiếu ngay trên máy, địa chỉ bạn mở không gửi đi đâu. Danh sách không thể đủ mọi trang lừa đảo mới.
+- **Cảnh báo lừa đảo**: khoảng 135.000 trang lừa đảo, giả mạo, phát tán mã độc, lấy từ hostsVN (trang nhắm vào người Việt) và HaGeZi Threat Intelligence Feeds; tự cập nhật mỗi 6 giờ trong lúc trình duyệt mở, mất mạng thì 10 phút sau thử lại. Đối chiếu ngay trên máy, địa chỉ bạn mở không gửi đi đâu. Danh sách không thể đủ mọi trang lừa đảo mới.
 - **Ẩn bảng hỏi cookie** bằng EasyList Cookie và uBlock Origin. Vài trang chỉ đóng được bảng hỏi bằng cách bấm nút đồng ý, khi đó bộ lọc bấm giúp. Tắt được riêng; tắt lá chắn ở trang nào thì bảng hỏi của trang đó hiện lại.
 - **Gỡ mã theo dõi trong link** (utm_source, fbclid, gclid...) khi đi từ trang này sang trang khác và khi chép cả địa chỉ. Chuột phải vào link có thêm mục Chép link sạch.
 - **Ưu tiên HTTPS**: tự nâng cấp http → https, hỏi trước khi vào trang không mã hoá.
@@ -47,6 +47,16 @@ Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll`
 - Đóng trình duyệt giữa chừng, lần sau mở lại bấm **Tiếp tục**. Link cần đăng nhập hoặc có hạn có thể phải tải lại từ trang gốc.
 - Torrent: bấm link magnet, link .torrent, hoặc dán vào bảng Tải xuống; chọn được từng file. Mọi người cùng tải một torrent nhìn thấy địa chỉ IP của nhau.
 - Video: yt-dlp + FFmpeg + Deno, cài một lần trong bảng **Tải video**.
+
+## Gửi nhận với điện thoại qua Wi-Fi
+
+Menu, Điện thoại: máy tính hiện mã QR, điện thoại quét bằng camera là mở được trang gửi nhận, không cần cài ứng dụng.
+
+- Hai máy phải cùng mạng (hoặc điện thoại nối vào Wi-Fi do máy tính phát). File đi thẳng giữa hai máy, không lên Internet.
+- Điện thoại gửi lên: ảnh, video, file bất kỳ, vào thư mục `Từ điện thoại` trong nơi lưu file tải về. Rớt mạng thì tự gửi tiếp từ chỗ dở.
+- Máy tính gửi sang: chọn file, kéo thả vào bảng, hoặc bấm "Gửi sang điện thoại" ở file vừa tải. Gửi được cả chữ và link.
+- Lần đầu cần cho phép qua tường lửa Windows (hỏi quyền quản trị). Luật chỉ mở cổng 47800-47809 cho máy trong cùng mạng; muốn gỡ thì xoá luật "D-Browser gui nhan file qua Wi-Fi" trong tường lửa Windows.
+- Mỗi lần bật có một mã mới trong đường dẫn; điện thoại chỉ thấy file đã chọn. Tự tắt sau 20 phút không dùng. Dữ liệu trong mạng không được mã hoá, nên chỉ dùng ở mạng tin cậy.
 
 ## Trang khởi động, trang chủ, giao diện
 
@@ -101,4 +111,4 @@ Phát hành bản mới: tăng số phiên bản trong `Cargo.toml` và `assets/
 
 ## Giấy phép
 
-Mã nguồn theo GPL-3.0-or-later vì có nhúng scriptlet của uBlock Origin (GPL-3.0). Các thành phần khác: adblock-rust (MPL-2.0), danh sách EasyList (GPL-3.0 / CC BY-SA 3.0), ABPVN (GPL-3.0), hostsVN (MIT), HaGeZi DNS Blocklists (GPL-3.0), Mozilla Readability (Apache-2.0), aria2 (GPL-2.0), yt-dlp (Unlicense), FFmpeg (GPL), Deno (MIT). aria2, yt-dlp, FFmpeg và Deno chạy như chương trình riêng.
+Mã nguồn theo GPL-3.0-or-later vì có nhúng scriptlet của uBlock Origin (GPL-3.0). Các thành phần khác: adblock-rust (MPL-2.0), danh sách EasyList (GPL-3.0 / CC BY-SA 3.0), ABPVN (GPL-3.0), hostsVN (MIT), HaGeZi DNS Blocklists (GPL-3.0), Mozilla Readability (Apache-2.0), qrcodegen (MIT), aria2 (GPL-2.0), yt-dlp (Unlicense), FFmpeg (GPL), Deno (MIT). aria2, yt-dlp, FFmpeg và Deno chạy như chương trình riêng.

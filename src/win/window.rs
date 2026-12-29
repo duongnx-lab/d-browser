@@ -222,6 +222,32 @@ pub fn pick(what: Pick, bus: Bus, start: String) {
     });
 }
 
+/// Chọn một hoặc nhiều file để gửi sang điện thoại.
+pub fn pick_files(bus: Bus) {
+    std::thread::spawn(move || unsafe {
+        if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() {
+            return;
+        }
+        let r = (|| -> windows::core::Result<Vec<std::path::PathBuf>> {
+            let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            d.SetOptions(d.GetOptions()? | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
+            d.SetTitle(&hs(&lang::tr("Chọn file gửi sang điện thoại")))?;
+            d.Show(None)?;
+            let (l, mut v) = (d.GetResults()?, vec![]);
+            for i in 0..l.GetCount()? {
+                let p = l.GetItemAt(i)?.GetDisplayName(SIGDN_FILESYSPATH)?;
+                v.push(std::path::PathBuf::from(p.to_string().unwrap_or_default()));
+                CoTaskMemFree(Some(p.0 as _));
+            }
+            Ok(v)
+        })();
+        if let Ok(v) = r {
+            bus.send(CoreEv::ShareFiles(v));
+        }
+        CoUninitialize();
+    });
+}
+
 /// Xử lý hết hàng đợi sự kiện. Nếu đang ở giữa một sự kiện khác (Windows gọi lồng) thì để vòng ngoài lo.
 fn pump(h: HWND) {
     let Some(sh) = shared() else { return };
