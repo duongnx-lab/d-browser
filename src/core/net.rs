@@ -60,6 +60,11 @@ pub fn https_agent() -> Agent {
         .new_agent()
 }
 
+/// Dành cho gợi ý khi gõ: giữ kết nối, trả lời chậm quá thì bỏ.
+pub fn quick_agent() -> Agent {
+    builder().https_only(true).timeout_global(Some(Duration::from_secs(3))).max_idle_connections_per_host(2).build().new_agent()
+}
+
 pub fn get_text(a: &Agent, url: &str) -> Result<String, String> {
     a.get(url)
         .call()

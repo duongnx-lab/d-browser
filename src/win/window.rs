@@ -105,6 +105,29 @@ pub fn fullscreen(h: HWND, on: bool) {
     }
 }
 
+/// Đọc chữ trong khay nhớ tạm của Windows.
+pub fn paste_text(h: HWND) -> Option<String> {
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    unsafe {
+        OpenClipboard(Some(h)).ok()?;
+        let r = (|| {
+            let m = windows::Win32::Foundation::HGLOBAL(GetClipboardData(13).ok()?.0);
+            let n = GlobalSize(m) / 2;
+            let p = GlobalLock(m) as *const u16;
+            if p.is_null() {
+                return None;
+            }
+            let v = std::slice::from_raw_parts(p, n);
+            let s = String::from_utf16_lossy(&v[..v.iter().position(|c| *c == 0).unwrap_or(n)]);
+            let _ = GlobalUnlock(m);
+            Some(s)
+        })();
+        let _ = CloseClipboard();
+        r
+    }
+}
+
 /// Chép chữ vào khay nhớ tạm của Windows.
 pub fn copy_text(h: HWND, s: &str) -> bool {
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};

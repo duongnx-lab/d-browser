@@ -78,6 +78,12 @@ pub fn keep_icon(m: &mut Icons, host: &str, data: &str) -> bool {
     true
 }
 
+/// Màu chủ đề hợp lệ: rỗng, một trong các mã có sẵn, hoặc "#rrggbb".
+pub const ACCENTS: [&str; 12] = ["lam", "cham", "tim", "man", "sen", "do", "cam", "mat-ong", "la", "reu", "nau", "xam"];
+pub fn accent_ok(s: &str) -> bool {
+    s.is_empty() || ACCENTS.contains(&s) || (s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

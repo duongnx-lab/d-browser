@@ -135,7 +135,7 @@ fn unique(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// Loại file chạy được hoặc chứa mã: đánh dấu để Windows kiểm tra trước khi mở.
-fn risky(name: &str) -> bool {
+pub fn risky(name: &str) -> bool {
     let e = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     matches!(
         e.as_str(),

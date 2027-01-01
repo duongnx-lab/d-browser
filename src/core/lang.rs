@@ -66,8 +66,8 @@ mod tests {
         for dir in ["src/win", "src/core"] {
             for f in std::fs::read_dir(dir).unwrap().flatten() {
                 let name = f.file_name().into_string().unwrap();
-                // LANGS dùng tên do trình duyệt cung cấp; selftest và lỗi lập trình không hiện ra cho người dùng
-                if matches!(name.as_str(), "selftest.rs" | "lang.rs" | "translate.rs") {
+                // phish.rs chỉ có tên riêng; LANGS dùng tên do trình duyệt cung cấp; selftest và lỗi lập trình không hiện ra cho người dùng
+                if matches!(name.as_str(), "selftest.rs" | "lang.rs" | "translate.rs" | "phish.rs") {
                     continue;
                 }
                 for s in strings(&std::fs::read_to_string(f.path()).unwrap()) {
@@ -82,7 +82,7 @@ mod tests {
         assert!(!EN.contains("</"), "nội dung này được nhúng vào thẻ script");
     }
     /// Nhật ký của bản tự kiểm tra.
-    const LOG: [&str; 3] = ["(thông báo:", "tắt sạch, mở lại=", "aria2c còn chạy:"];
+    const LOG: [&str; 5] = ["menu gốc:", "menu hiện ra:", "(thông báo:", "tắt sạch, mở lại=", "aria2c còn chạy:"];
     const SKIP: [&str; 4] = [
         "Cốc Cốc",
         "Thái Dương",

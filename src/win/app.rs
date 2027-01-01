@@ -2,7 +2,8 @@
 use super::*;
 use super::extras::torrent_dir;
 use crate::core::lang::tr;
-use crate::core::{aria, config, ext, marks, net, shield, tools, urls, video, Bus, CoreEv};
+use crate::core::online::{Checker, Online};
+use crate::core::{aria, av, config, ext, marks, net, shield, suggest, tools, urls, video, Bus, CoreEv};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -106,6 +107,10 @@ pub(super) struct Dl {
     pub(super) bt: Option<aria::Bt>,
     /// File .torrent nhận tạm: xong thì mở thành lượt tải rồi xoá.
     pub(super) grab: bool,
+    pub(super) scan: av::Scan,
+    pub(super) online: Online,
+    /// Mã băm SHA-256, có sau khi tra cứu online.
+    pub(super) sha: String,
 }
 
 pub struct App {
@@ -136,6 +141,15 @@ pub struct App {
     pub(super) env_tries: u32,
     pub(super) capturing: Option<Instant>,
     /// Bản D-Browser mới đang chờ cài.
+    pub(super) spaces: super::spaces::Spaces,
+    pub(super) peek: Option<super::peek::Peek>,
+    pub(super) notes: Vec<crate::core::notes::Note>,
+    pub(super) av: av::Scanner,
+    pub(super) checker: Checker,
+    pub(super) vt_key: bool,
+    pub(super) sugg: suggest::Suggester,
+    /// Gợi ý từ khoá vừa nhận: (nội dung gõ, các gợi ý).
+    pub(super) sug_web: (String, Vec<String>),
     pub(super) phone: super::share::Phone,
     pub(super) newer: Option<crate::core::selfup::Ready>,
     pub(super) hist: Option<Box<crate::core::history::History>>,
@@ -256,8 +270,12 @@ impl App {
         sh.hide_cookies.set(cfg.cookies);
         sh.clean_links.set(cfg.clean_links);
         sh.scam_on.set(cfg.scam);
+        sh.dev.set(cfg.dev);
+        *sh.trusted.borrow_mut() = cfg.trusted.iter().cloned().collect();
         shield::start(dir.join("shield"), bus.clone(), false);
         crate::core::scam::start(dir.join("scam.bin"), bus.clone());
+        let (bus2, key) = (bus.clone(), super::safety::load_key());
+        let (scanner, sugg) = (av::Scanner::start(bus.clone(), super::safety::other_av), suggest::Suggester::start(bus.clone()));
         let mut a = App {
             groups: vec![], next_group: 0, pairs: vec![], solo: false, side: vec![], side_open: String::new(), geo: String::new(), gedit: 0, bk_file: None, bk: None, after_ui: None,
             zooms: crate::core::zoom::Zooms::open(dir.join("zoom.json"), sh.private.get()),
@@ -266,7 +284,7 @@ impl App {
             aria: Some(aria::Aria::new(bus.clone())),
             sh, cfg, ui_host, bus, rx, start_urls,
             svc_host: HWND::default(), svc: None, exts: vec![], ext_objs: HashMap::new(), ext_ask: None, ext_msg: Value::Null, ext_updates: vec![], ext_open: None,
-            shim: Rc::default(), updating: false, running, launch, locked, gate: Default::default(), asks: vec![], pending_links: vec![], env_tries: 0, capturing: None, newer: None, phone: Default::default(), manual: false, hist: None, session: None, fresh_window: false, drop: 0, is_default: false,
+            shim: Rc::default(), updating: false, running, launch, locked, gate: Default::default(), asks: vec![], pending_links: vec![], env_tries: 0, capturing: None, newer: None, phone: Default::default(), sug_web: Default::default(), spaces: Default::default(), peek: None, notes: vec![], av: scanner, sugg, vt_key: !key.is_empty(), checker: Checker::start(bus2, key), manual: false, hist: None, session: None, fresh_window: false, drop: 0, is_default: false,
             fullscreen: false, ui: None, ui_ready: false, tabs: vec![], active: 0, next: 1, closed: vec![],
             panel: String::new(), dls: vec![], waiting: HashMap::new(), native_once: HashSet::new(),
             video: Value::Null, installing: json!({}), shield_time: 0, held: vec![], started: Instant::now(),
@@ -373,7 +391,7 @@ impl App {
     pub(super) fn push_dls(&self) {
         self.post(json!({"t":"dls","items": self.dls.iter().rev().filter(|d| !d.grab).map(|d| json!({
             "id": d.id, "name": d.name, "url": urls::host(&d.url), "total": d.total, "done": d.done, "speed": d.speed, "conns": d.conns, "map": d.map,
-            "error": d.error, "kind": match d.kind { Kind::Aria{..} => "aria", Kind::Native(_) => "native", Kind::Video(..) => "video", Kind::Torrent{..} => "torrent" },
+            "error": d.error, "ol": d.online.json(), "sha": !d.sha.is_empty(), "scan": d.scan.code(), "threat": match &d.scan { av::Scan::Bad(n) | av::Scan::Passed(n) => n.as_str(), _ => "" }, "kind": match d.kind { Kind::Aria{..} => "aria", Kind::Native(_) => "native", Kind::Video(..) => "video", Kind::Torrent{..} => "torrent" },
             "bt": d.bt.as_ref().map(|b| json!({"seeders":b.seeders,"up":b.upload,"n":b.files.iter().filter(|f| f.3).count(),
                 "files": if d.st == St::Pick { b.files.iter().take(3000).map(|f| json!([f.0, f.1, f.2])).collect() } else { vec![] }})),
             "st": match d.st { St::Meta => "meta", St::Pick => "pick", St::Seed => "seed", St::Active => "active", St::Post => "post", St::Paused => "paused", St::Done => "done", St::Error => "error" },
@@ -443,6 +461,9 @@ impl App {
             Ev::External(v) => self.open_external(v),
             Ev::Magnet(m) => self.add_magnet(&m),
             Ev::OpenUrl(u) => self.open(&u, false),
+            Ev::Peek(id, u) => self.peek_open(id, u),
+            Ev::PeekShot(id, u, b) => self.on_peek_shot(id, u, b),
+            Ev::NoteAdd(id, t, u) => self.note_selection(id, &t, &u),
             Ev::UiFiles(v) if !self.locked && !v.is_empty() => self.phone_send(v),
             Ev::UiFiles(_) => {}
             Ev::UiMsg(m) => {
@@ -581,6 +602,9 @@ impl App {
                 self.post(json!({"t":"icon","id":id,"data":data}));
             }
             Ev::Full(id, on) => {
+                if on && self.is_peek(id) {
+                    self.peek_keep(false);
+                }
                 if id == self.active {
                     self.solo = on;
                     self.set_fullscreen(on);
@@ -588,6 +612,9 @@ impl App {
                 }
             }
             Ev::Popup { opener, args, deferral, background } => {
+                if self.is_peek(opener) {
+                    self.peek_keep(false);
+                }
                 let id = self.new_tab(Some(opener), background);
                 if let Some(t) = self.tab(id) {
                     t.show = Show::Web;
@@ -606,6 +633,7 @@ impl App {
                     t.show = Show::Crash;
                     t.loading = false;
                 }
+                self.peek_check();
                 self.layout();
                 self.dirty();
             }
@@ -661,7 +689,6 @@ impl App {
             let wv = c.CoreWebView2()?;
             let st = wv.Settings()?;
             st.SetAreDevToolsEnabled(false)?;
-            st.SetAreDefaultContextMenusEnabled(false)?;
             st.SetIsStatusBarEnabled(false)?;
             st.SetIsZoomControlEnabled(false)?;
             st.SetAreHostObjectsAllowed(false)?;
@@ -671,6 +698,8 @@ impl App {
             if let Ok(s) = st.cast::<ICoreWebView2Settings4>() {
                 s.SetIsGeneralAutofillEnabled(false)?;
             }
+            // có menu chuột phải để cắt, chép, dán ở các ô nhập; bản WebView2 quá cũ thì tắt hẳn
+            st.SetAreDefaultContextMenusEnabled(super::safety::field_menu(&self.sh, &wv).is_ok())?;
             view::keys(&self.sh, &c, true)?;
             let mut tk = 0;
             let s = self.sh.clone();
@@ -788,10 +817,31 @@ impl App {
             let a = (room as f64 * p.at).round() as i32;
             (p, [(left, a), (left + a + px(multi::GAP), room - a)])
         });
-        self.report(split.map(|(p, r)| (p, r.map(|(x, w)| (x as f64 / k, w as f64 / k)))), side_id.map(|_| taken as f64 / k));
+        // khung xem nhanh nằm trong vùng của tab đang dùng
+        let area = split.map(|(p, r)| if self.active == p.l { r[0] } else { r[1] }).map_or((left, right - left), |x| x);
+        let card = self.peek.as_ref().map(|_| ((area.0, top, area.1, h - top), super::peek::card((area.0, top, area.1, h - top), px)));
+        let css = |r: (i32, i32, i32, i32)| [r.0 as f64 / k, r.1 as f64 / k, r.2 as f64 / k, r.3 as f64 / k];
+        self.report(split.map(|(p, r)| (p, r.map(|(x, w)| (x as f64 / k, w as f64 / k)))), side_id.map(|_| taken as f64 / k), card.map(|(a, c)| (css(a), css(c))));
+        if let (Some(p), Some((_, c))) = (&self.peek, card) {
+            let t = &p.tab;
+            let vis = !self.locked && self.drop == 0 && t.ctl.is_some() && t.show == Show::Web;
+            let (y, hh) = (c.1 + px(super::peek::TITLE), (c.3 - px(super::peek::TITLE)).max(0));
+            if vis {
+                place(t.host, c.0, y, c.2, hh, HWND_TOP);
+            }
+            unsafe {
+                if let Some(ct) = &t.ctl {
+                    if vis {
+                        let _ = ct.SetBounds(RECT { left: 0, top: 0, right: c.2, bottom: hh });
+                    }
+                    let _ = ct.SetIsVisible(vis);
+                }
+                let _ = ShowWindow(t.host, if vis { SW_SHOWNA } else { SW_HIDE });
+            }
+        }
         for t in &self.tabs {
             let pane = split.and_then(|(p, r)| if t.id == p.l { Some(r[0]) } else if t.id == p.r { Some(r[1]) } else { None });
-            let vis = !self.locked && (t.id == self.active || pane.is_some()) && t.show == Show::Web && t.ctl.is_some() && right - left > px(120);
+            let vis = !self.locked && (t.id == self.active || pane.is_some()) && t.show == Show::Web && t.ctl.is_some() && right - left > px(120) && !(self.peek.is_some() && t.id == self.active);
             let e = if pane.is_some() { px(multi::EDGE) } else { 0 };
             let (x, w) = pane.map(|(x, w)| (x + e, w - 2 * e)).unwrap_or((left, right - left));
             let (y, h) = (top + e, h - 2 * e);
@@ -817,9 +867,9 @@ impl App {
     }
 
     /// Báo cho khung giao diện vị trí hai nửa và trang ở thanh bên (pixel CSS), để vẽ viền, vạch kéo, tiêu đề.
-    fn report(&mut self, split: Option<(crate::core::split::Pair, [(f64, f64); 2])>, side: Option<f64>) {
+    fn report(&mut self, split: Option<(crate::core::split::Pair, [(f64, f64); 2])>, side: Option<f64>, peek: Option<([f64; 4], [f64; 4])>) {
         let web = |id: u32| self.tabs.iter().any(|t| t.id == id && t.show == Show::Web);
-        let v = json!({"t": "geo", "side": side, "split": split.map(|(p, r)| json!({"l": p.l, "r": p.r, "at": p.at, "a": r[0], "b": r[1], "wa": web(p.l), "wb": web(p.r)}))});
+        let v = json!({"t": "geo", "side": side, "peek": peek.map(|(a, c)| json!({"a": a, "c": c})), "split": split.map(|(p, r)| json!({"l": p.l, "r": p.r, "at": p.at, "a": r[0], "b": r[1], "wa": web(p.l), "wb": web(p.r)}))});
         let s = v.to_string();
         if self.ui_ready && s != self.geo {
             self.geo = s;
@@ -828,7 +878,7 @@ impl App {
     }
 
     pub fn moved(&self) {
-        for c in self.ui.iter().chain(self.svc.iter()).map(|u| &u.0).chain(self.side.iter().filter_map(|s| s.ctl.as_ref())).chain(self.tabs.iter().filter_map(|t| t.ctl.as_ref())) {
+        for c in self.ui.iter().chain(self.svc.iter()).map(|u| &u.0).chain(self.side.iter().filter_map(|s| s.ctl.as_ref())).chain(self.all_tabs().filter_map(|t| t.ctl.as_ref())).chain(self.peek.iter().filter_map(|p| p.tab.ctl.as_ref())) {
             unsafe {
                 let _ = c.NotifyParentWindowPositionChanged();
             }
@@ -868,8 +918,8 @@ impl App {
         self.post(json!({"t":"focus"}));
     }
 
-    fn focus_page(&self) {
-        if let Some(c) = self.cur().filter(|t| t.show == Show::Web).and_then(|t| t.ctl.as_ref()) {
+    pub(super) fn focus_page(&self) {
+        if let Some(c) = self.peek.as_ref().map(|p| &p.tab).or(self.cur()).filter(|t| t.show == Show::Web).and_then(|t| t.ctl.as_ref()) {
             unsafe {
                 let _ = c.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
             }
@@ -879,21 +929,26 @@ impl App {
     // ------------------------------------------------------------------ tab
 
     pub(super) fn tab(&mut self, id: u32) -> Option<&mut Tab> {
-        self.tabs.iter_mut().find(|t| t.id == id)
+        self.tabs.iter_mut().chain(self.peek.iter_mut().map(|p| &mut p.tab)).chain(self.spaces.tabs_mut()).find(|t| t.id == id)
     }
     pub(super) fn cur(&self) -> Option<&Tab> {
         self.tabs.iter().find(|t| t.id == self.active)
     }
 
-    pub(super) fn new_tab(&mut self, after: Option<u32>, background: bool) -> u32 {
+    pub(super) fn blank_tab(&mut self) -> Tab {
         let id = self.next;
         self.next += 1;
-        let t = Tab {
+        Tab {
             id,
             host: window::child(self.sh.hwnd.get()),
             ctl: None, wv: None, creating: false, url: String::new(), title: String::new(), icon: String::new(), loading: false,
             show: Show::NewTab, upgraded: None, from_popup: false, parked: false, group: 0, reader: false, readable: false, zoom_hold: Instant::now(), pinned: false, muted: false, audio: false, hidden: Instant::now(), up_log: vec![], collect_at: vec![],
-        };
+        }
+    }
+
+    pub(super) fn new_tab(&mut self, after: Option<u32>, background: bool) -> u32 {
+        let t = self.blank_tab();
+        let id = t.id;
         // mở từ nửa bên trái thì đặt sau cả cặp, không chen vào giữa
         let after = after.map(|a| self.pair_of(a).filter(|p| p.l == a).map(|p| p.r).unwrap_or(a));
         let near = after.and_then(|a| self.tabs.iter().position(|t| t.id == a));
@@ -910,10 +965,13 @@ impl App {
     }
 
     pub(super) fn select(&mut self, id: u32) {
-        if self.tab(id).is_none() {
-            return;
+        if !self.tabs.iter().any(|t| t.id == id) {
+            // tab nằm ở không gian khác thì sang đó trước
+            let Some(s) = self.space_of(id) else { return };
+            self.space_go(s);
         }
         if id != self.active {
+            self.peek_close();
             self.set_fullscreen(false);
             for old in self.pair_now().map(|p| vec![p.l, p.r]).unwrap_or(vec![self.active]) {
                 if let Some(t) = self.tab(old) {
@@ -940,7 +998,13 @@ impl App {
     }
 
     pub(super) fn close_tab(&mut self, id: u32) {
-        let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };
+        if self.is_peek(id) {
+            return self.peek_close();
+        }
+        if id == self.active {
+            self.peek_close();
+        }
+        let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return self.close_away(id) };
         let mate = self.pair_of(id).map(|p| p.other(id));
         self.pairs.retain(|p| !p.has(id));
         let t = self.tabs.remove(i);
@@ -979,6 +1043,9 @@ impl App {
     pub(super) fn go(&mut self, id: u32, url: String) {
         if !self.sh.can_open(&url) {
             return;
+        }
+        if id == self.active {
+            self.peek_close();
         }
         // Chờ bộ lọc nạp xong (thường dưới nửa giây) rồi mới mở trang đầu tiên
         let wait = (self.cfg.adblock && self.sh.shield.borrow().is_none()) || (self.cfg.scam && self.sh.scam.borrow().is_none());
@@ -1092,6 +1159,7 @@ impl App {
             t.show = show(url);
         }
         self.post(json!({"t":"icon","id":id,"data":""}));
+        self.peek_check();
         self.set_title();
         self.layout();
         self.dirty();
@@ -1109,10 +1177,11 @@ impl App {
         if self.locked && !matches!(cmd, "ready" | "unlock" | "hello" | "min" | "max" | "exit" | "drag" | "color" | "keepopen") {
             return;
         }
-        if self.on_secure_msg(v) || self.on_start_msg(v) || self.on_multi_msg(v) || self.on_work_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) || self.on_phone_msg(v) {
+        if self.on_secure_msg(v) || self.on_start_msg(v) || self.on_multi_msg(v) || self.on_work_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) || self.on_phone_msg(v) || self.on_safety_msg(v) || self.on_space_msg(v) || self.on_peek_msg(v) || self.on_note_msg(v) {
             return;
         }
         match v["t"].as_str().unwrap_or("") {
+            "back" | "fwd" | "reload" | "stop" if self.peek.is_some() => self.peek_close(),
             "ready" => {
                 self.ui_ready = true;
                 if self.tabs.is_empty() && !self.locked {
@@ -1147,6 +1216,13 @@ impl App {
                 self.panel = s("v");
                 self.layout();
                 self.dirty();
+                if matches!(self.panel.as_str(), "spaces" | "settings") && self.spaces.free() {
+                    self.open_spaces();
+                }
+                if self.panel == "notes" {
+                    self.notes = super::notes::load();
+                    self.push_notes();
+                }
                 if self.panel == "share" {
                     self.phone_open(false);
                 }
@@ -1253,6 +1329,7 @@ impl App {
             "max" => unsafe { let _ = ShowWindow(hwnd, if IsZoomed(hwnd).as_bool() { SW_RESTORE } else { SW_MAXIMIZE }); },
             "drag" => window::drag(hwnd),
             "exit" => self.on_close(v["force"].as_bool().unwrap_or(false)),
+            "devtools" => self.dev_tools(),
             "keepopen" => self.asked_close = false,
             "color" => window::set_color(hwnd, v["v"].as_u64().unwrap_or(0) as u32),
             _ => {}
@@ -1355,6 +1432,13 @@ impl App {
                 self.cfg.scam = b;
                 self.sh.scam_on.set(b);
             }
+            "scan" => self.cfg.scan = b,
+            "dev" => {
+                self.cfg.dev = b;
+                self.apply_dev();
+            }
+            "scanol" => self.cfg.scan_online = b,
+            "suggest" => self.cfg.suggest = b,
             "rail" => {
                 self.cfg.side_on = b;
                 self.side_open.clear();
@@ -1374,6 +1458,9 @@ impl App {
         }
         let c = char::from_u32(vk).unwrap_or('\0');
         let wv = self.cur().and_then(|t| t.wv.clone());
+        if self.peek_key(vk, ctrl, alt) {
+            return;
+        }
         if vk == VK_TAB.0 as u32 && ctrl {
             let v: Vec<u32> = self.tabs.iter().filter(|t| !self.folded(t.group)).map(|t| t.id).collect();
             let Some(i) = v.iter().position(|t| *t == self.active) else { return };
@@ -1445,6 +1532,11 @@ impl App {
         p
     }
 
+    /// Còn file nào do chính trình duyệt đang tải không.
+    pub(super) fn native_busy(&self) -> bool {
+        self.dls.iter().any(|d| matches!(d.kind, Kind::Native(_)) && matches!(d.st, St::Active))
+    }
+
     fn user_agent(&self) -> String {
         self.tabs
             .iter()
@@ -1511,7 +1603,7 @@ impl App {
             name: path.file_name().map(|n| n.to_string_lossy().into()).unwrap_or_default(),
             path: path.to_string_lossy().into(),
             dir: path.parent().map(|p| p.to_string_lossy().into()).unwrap_or_default(),
-            url, referer, total, done: 0, speed: 0, conns: 0, map: vec![], st: St::Active, error: String::new(), seen: (0, Instant::now()), bt: None, grab: false,
+            url, referer, total, done: 0, speed: 0, conns: 0, map: vec![], st: St::Active, error: String::new(), seen: (0, Instant::now()), bt: None, grab: false, scan: av::Scan::No, online: Online::No, sha: String::new(),
         });
         self.push_dls();
         self.dirty();
@@ -1647,6 +1739,12 @@ impl App {
             self.torrent_resume(id, op);
             return self.push_dls();
         }
+        if matches!(op, "open" | "phone") && !self.may_open(id) {
+            return;
+        }
+        if op == "delfile" {
+            return self.delete_bad(id);
+        }
         let (ua, conns) = (self.user_agent(), self.cfg.connections);
         let aria = self.aria.as_ref();
         let d = &mut self.dls[i];
@@ -1705,6 +1803,10 @@ impl App {
             "phone" if matches!(d.st, St::Done | St::Seed) => {
                 let p = PathBuf::from(&d.path);
                 self.phone_send(vec![p]);
+            }
+            "vt" if !d.sha.is_empty() => {
+                let u = format!("https://www.virustotal.com/gui/file/{}", d.sha);
+                self.open(&u, false);
             }
             "folder" => {
                 if Path::new(&d.path).exists() && !d.path.contains('"') {
@@ -1838,8 +1940,9 @@ impl App {
                             Some(b) => b.files.iter().filter(|f| f.3).for_each(|f| aria::mark_of_the_web(&f.4.replace('/', "\\"), None)),
                             None => aria::mark_of_the_web(&d.path, (!self.sh.private.get()).then_some(d.url.as_str())),
                         }
-                        let m = format!("Đã tải xong {}", d.name);
+                        let (m, id) = (format!("Đã tải xong {}", d.name), d.id);
                         self.toast(&m);
+                        self.scan(id);
                     }
                 }
                 self.push_dls();
@@ -1860,6 +1963,12 @@ impl App {
                 self.toast(&if r.setup.is_some() { format!("Có D-Browser {}, sẽ tự cài khi bạn đóng trình duyệt", r.version) } else { format!("Có D-Browser {}. Xem trong Menu và cài đặt", r.version) });
                 self.newer = Some(r);
                 self.sh.dirty.set(true);
+            }
+            CoreEv::Online(id, sha, r) => self.on_online(id, sha, r),
+            CoreEv::Scanned(id, r) => self.on_scanned(id, r),
+            CoreEv::Suggest(q, v) => {
+                self.sug_web = (q.clone(), v);
+                self.post_suggestions(&q);
             }
             CoreEv::Share => self.on_phone_change(),
             CoreEv::ShareReady(n, fw) => self.on_phone_ready(n, fw),
@@ -1913,8 +2022,9 @@ impl App {
                         d.done = d.total;
                         aria::mark_of_the_web(&p, None);
                         d.path = p;
-                        let m = format!("Đã tải xong {}", d.name);
+                        let (m, id) = (format!("Đã tải xong {}", d.name), d.id);
                         self.toast(&m);
+                        self.scan(id);
                     }
                     video::Progress::Failed(e) => {
                         d.st = St::Error;
@@ -1999,7 +2109,7 @@ impl App {
                     if d.grab {
                         grabbed.push(d.id);
                     } else {
-                        finished.push(d.name.clone());
+                        finished.push((d.id, d.name.clone()));
                     }
                 } else if s == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED {
                     d.st = St::Error;
@@ -2023,8 +2133,9 @@ impl App {
                 self.on_core(CoreEv::Torrent(b));
             }
         }
-        for n in finished {
+        for (id, n) in finished {
             self.toast(&format!("Đã tải xong {n}"));
+            self.scan(id);
         }
         if changed {
             self.push_dls();
@@ -2132,7 +2243,7 @@ impl App {
             }
         }
         unsafe {
-            for t in self.tabs.drain(..) {
+            for t in self.tabs.drain(..).chain(self.spaces.drain()).chain(self.peek.take().map(|p| p.tab)) {
                 if let Some(c) = t.ctl {
                     let _ = c.Close();
                 }

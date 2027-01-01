@@ -5,10 +5,14 @@ mod app;
 mod defaults;
 mod extras;
 mod multi;
+mod notes;
 mod page_tools;
 mod pages;
+mod peek;
+mod safety;
 mod secure;
 mod share;
+mod spaces;
 mod start;
 mod workspace;
 #[cfg(feature = "selftest")]
@@ -56,6 +60,12 @@ pub enum Ev {
     Env(Option<ICoreWebView2Environment>),
     UiView(ICoreWebView2Controller),
     UiMsg(String),
+    /// Xem nhanh link trong khung nổi: (tab, địa chỉ).
+    Peek(u32, String),
+    /// Ảnh chụp trang đang xem để làm nền cho khung nổi.
+    PeekShot(u32, String, Vec<u8>),
+    /// Lưu đoạn bôi đen vào ghi chú: (tab, chữ, địa chỉ trang).
+    NoteAdd(u32, String, String),
     /// File kéo thả vào bảng gửi sang điện thoại.
     UiFiles(Vec<std::path::PathBuf>),
     TabView(u32, Option<ICoreWebView2Controller>, After),
@@ -140,6 +150,13 @@ pub struct Shared {
     /// Các tên miền người dùng đã đọc cảnh báo mà vẫn muốn mở; quên khi đóng cửa sổ.
     pub scam_ok: RefCell<HashSet<String>>,
     pub scam_on: Cell<bool>,
+    /// Tên miền người dùng đã xác nhận là thật (lưu trong cài đặt).
+    pub trusted: RefCell<HashSet<String>>,
+    /// Đang mở khung xem nhanh (để phím Esc đóng được nó).
+    pub peeking: Cell<bool>,
+    pub dev: Cell<bool>,
+    /// Ô đang gõ là thanh địa chỉ hoặc ô tìm kiếm.
+    pub main_field: Cell<bool>,
     pub hide_cookies: Cell<bool>,
     pub clean_links: Cell<bool>,
     pub adblock: Cell<bool>,
@@ -185,6 +202,14 @@ impl Shared {
         let h = crate::core::urls::host(url);
         let d = self.scam.borrow().as_ref()?.hit(&h)?.to_string();
         (!self.scam_ok.borrow().contains(&d)).then_some(d)
+    }
+    /// Địa chỉ có dấu hiệu giả mạo mà người dùng chưa xác nhận.
+    pub fn fake_hit(&self, url: &str) -> bool {
+        if !self.scam_on.get() || crate::core::phish::check(url).is_none() {
+            return false;
+        }
+        let h = crate::core::urls::host(url);
+        !self.scam_ok.borrow().contains(&h) && !self.trusted.borrow().contains(&h)
     }
     /// Địa chỉ đã gỡ mã theo dõi, nếu có gì để gỡ.
     pub fn cleaned(&self, url: &str) -> Option<String> {

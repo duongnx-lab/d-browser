@@ -54,6 +54,10 @@ pub struct Settings {
     pub startup: String,
     /// "system" | "light" | "dark"
     pub theme: String,
+    /// Màu chủ đề: mã màu có sẵn hoặc "#rrggbb"; rỗng là xanh ngọc mặc định.
+    pub accent: String,
+    /// Chế độ nhà phát triển: F12, Kiểm tra phần tử.
+    pub dev: bool,
     /// Ngôn ngữ hiển thị: "vi" | "en"
     pub ui: String,
     /// Ảnh nền: "" không dùng | "auto" theo giao diện sáng/tối | "daily" mỗi ngày một ảnh | mã ảnh
@@ -70,6 +74,12 @@ pub struct Settings {
     pub cookies: bool,
     pub clean_links: bool,
     pub scam: bool,
+    /// Quét virus file tải về; gợi ý từ khoá của công cụ tìm kiếm khi gõ.
+    pub scan: bool,
+    pub scan_online: bool,
+    pub suggest: bool,
+    /// Các tên miền người dùng xác nhận là thật dù trông giống giả mạo.
+    pub trusted: Vec<String>,
     /// Thanh bên: có hiện không, các trang và bề rộng (pixel CSS).
     pub side_on: bool,
     pub side: Vec<super::sidebar::Item>,
@@ -113,6 +123,8 @@ impl Default for Settings {
             home_url: String::new(),
             startup: "restore".into(),
             theme: "system".into(),
+            accent: String::new(),
+            dev: false,
             ui: "vi".into(),
             bg: "auto".into(),
             start_marks: true,
@@ -124,6 +136,10 @@ impl Default for Settings {
             cookies: true,
             clean_links: true,
             scam: true,
+            scan: true,
+            scan_online: true,
+            suggest: true,
+            trusted: vec![],
             side_on: true,
             side: super::sidebar::defaults(),
             side_w: 420,

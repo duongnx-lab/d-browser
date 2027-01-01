@@ -28,6 +28,9 @@ Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll`
 
 - **Chặn quảng cáo, theo dõi**: `adblock-rust` (Brave) với EasyList, EasyPrivacy, uBlock Origin, ABPVN; tự cập nhật khi mở trình duyệt nếu bản đang dùng cũ hơn 6 giờ.
 - **Cảnh báo lừa đảo**: khoảng 135.000 trang lừa đảo, giả mạo, phát tán mã độc, lấy từ hostsVN (trang nhắm vào người Việt) và HaGeZi Threat Intelligence Feeds; tự cập nhật mỗi 6 giờ trong lúc trình duyệt mở, mất mạng thì 10 phút sau thử lại. Đối chiếu ngay trên máy, địa chỉ bạn mở không gửi đi đâu. Danh sách không thể đủ mọi trang lừa đảo mới.
+- **Link giả mạo**: nhận ra tên miền nhái ngân hàng, cơ quan nhà nước, sàn mua sắm, mạng xã hội (chèn thêm chữ, viết sai một chữ, dùng chữ cái trông giống, mánh ký tự @), chỉ bằng cách đọc địa chỉ trên máy. Có thể nhầm; bấm vẫn mở thì trang đó không bị hỏi lại.
+- **Quét virus file tải về** bằng Microsoft Defender; máy dùng phần mềm diệt virus khác thì quét qua AMSI và Attachment Services của Windows. File có mã độc không mở được từ D-Browser. D-Browser không tự mang theo bộ diệt virus.
+- **Tra cứu online**: gửi mã băm SHA-256 của file tới Team Cymru Malware Hash Registry (qua DNS trên HTTPS), và tới VirusTotal nếu bạn nhập khoá API của mình. Không gửi file hay tên file. Tắt được, không chạy ở cửa sổ ẩn danh. Hai dịch vụ này chỉ miễn phí cho mục đích phi thương mại.
 - **Ẩn bảng hỏi cookie** bằng EasyList Cookie và uBlock Origin. Vài trang chỉ đóng được bảng hỏi bằng cách bấm nút đồng ý, khi đó bộ lọc bấm giúp. Tắt được riêng; tắt lá chắn ở trang nào thì bảng hỏi của trang đó hiện lại.
 - **Gỡ mã theo dõi trong link** (utm_source, fbclid, gclid...) khi đi từ trang này sang trang khác và khi chép cả địa chỉ. Chuột phải vào link có thêm mục Chép link sạch.
 - **Ưu tiên HTTPS**: tự nâng cấp http → https, hỏi trước khi vào trang không mã hoá.
@@ -60,6 +63,8 @@ Menu, Điện thoại: máy tính hiện mã QR, điện thoại quét bằng ca
 
 ## Trang khởi động, trang chủ, giao diện
 
+- **Màu chủ đề**: 13 màu có sẵn hoặc màu tự chọn, đều có bản sáng và tối. Cửa sổ ẩn danh giữ màu tím riêng.
+- **Chế độ nhà phát triển** (cuối bảng cài đặt, mặc định tắt): bật thì F12 và mục Kiểm tra trong menu chuột phải mở được công cụ của trang.
 - Trang khởi động có 5 ảnh nền vẽ riêng cho D-Browser (mặc định đổi theo giao diện sáng/tối), chế độ mỗi ngày một ảnh, và thêm ảnh của bạn. Bấm Tuỳ chỉnh ở góc phải dưới.
 - Dấu trang trên trang khởi động: bấm Thêm để thêm, rê chuột bấm bút chì (hoặc chuột phải) để sửa hay xoá, kéo để đổi chỗ.
 - Nút trang chủ (Alt+Home). Khi mở ứng dụng chọn được: mở lại các tab lần trước, trang khởi động, hoặc trang chủ của bạn.
@@ -67,8 +72,16 @@ Menu, Điện thoại: máy tính hiện mã QR, điện thoại quét bằng ca
 - Thu phóng bằng Ctrl + / Ctrl − / Ctrl 0, Ctrl và lăn chuột, hoặc trong menu. Mức phóng được nhớ riêng cho từng trang.
 - Tìm kiếm mặc định bằng Google, đổi được trong cài đặt.
 
+## Không gian làm việc, xem nhanh, ghi chú
+
+- **Không gian làm việc**: mỗi công trình một bộ tab riêng, có tên và màu. Bấm nút ở đầu hàng tab để đổi, tạo, sửa. Chuột phải vào tab để chuyển sang không gian khác. Tab của không gian đang ẩn vẫn chạy và tự ngủ theo cài đặt; mở lại trình duyệt thì chỉ nạp khi cần. "Chung" theo cài đặt khởi động, các không gian có tên luôn được nhớ. Mỗi lúc chỉ một cửa sổ dùng được không gian làm việc, cửa sổ ẩn danh thì không. Không gian không tách tài khoản: mọi không gian dùng chung cookie.
+- **Xem nhanh link**: giữ Alt và bấm link, hoặc chuột phải chọn Xem nhanh. Trang mở trong khung nổi, có đủ chặn quảng cáo và cảnh báo lừa đảo. Esc để đóng, Ctrl+Enter để giữ thành tab, hoặc Đặt cạnh để chia đôi màn hình.
+- **Ghi chú**: bôi đen, chuột phải, Lưu vào ghi chú. Nguồn và ngày giờ được ghi kèm; Mở nguồn thì trang mở lại đúng đoạn đó nếu trang chưa sửa. Tìm, sửa, lọc theo không gian, xuất ra Word. Lưu ở `notes.json` trên máy, không gửi đi đâu, có trong bản sao lưu.
+
 ## Tab, dấu trang, dịch, chụp
 
+- Gõ ở thanh địa chỉ hoặc ô tìm kiếm: gợi ý từ lịch sử, dấu trang, tab đang mở và từ khoá của công cụ tìm kiếm (Google, Bing, DuckDuckGo). Gợi ý từ khoá gửi nội dung đang gõ cho công cụ tìm kiếm; tắt được trong Cài đặt, không chạy ở cửa sổ ẩn danh, không gửi địa chỉ hay email.
+- Chuột phải ở hai ô này: cắt, chép, dán, dán và mở, xoá hết.
 - Chia đôi màn hình: bấm nút hai ô trên thanh công cụ (F8), rồi gõ địa chỉ hoặc chọn tab đang mở cho nửa còn lại. Kéo vạch giữa để chỉnh bề rộng. Chuột phải vào link để mở ở nửa bên cạnh. Cặp tab được nhớ khi mở lại.
 - Thanh bên: Zalo, Messenger, Telegram và tối đa 12 trang bạn chọn, mở cạnh trang đang xem. Trang vẫn chạy khi ẩn để báo số tin mới; Trang rộng hơn cột thì tự thu nhỏ cho vừa. Chuột phải vào biểu tượng để sửa, xoá hoặc tắt cho nhẹ RAM.
 - Nhóm tab có tên và màu: chuột phải vào tab, chọn Thêm vào nhóm mới. Bấm nhãn nhóm để gập, chuột phải vào nhãn để đổi tên, đổi màu. Nhóm được nhớ khi mở lại.

@@ -30,7 +30,7 @@ pub struct Session {
     last: Saved,
 }
 
-fn try_lock(p: &Path) -> Option<File> {
+pub(super) fn try_lock(p: &Path) -> Option<File> {
     let mut o = File::options();
     o.write(true).create(true).truncate(false);
     #[cfg(windows)]

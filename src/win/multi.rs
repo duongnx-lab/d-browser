@@ -36,7 +36,7 @@ pub(super) struct SideWeb {
     fit_at: Instant,
 }
 
-type Menu = Vec<Option<(HSTRING, usize, bool)>>;
+pub(super) type Menu = Vec<Option<(HSTRING, usize, bool)>>;
 
 impl App {
     // ------------------------------------------------------------------ chia đôi
@@ -49,10 +49,10 @@ impl App {
         self.pair_of(self.active).filter(|_| !self.solo)
     }
     pub(super) fn visible(&self, id: u32) -> bool {
-        id == self.active || self.pair_now().is_some_and(|p| p.has(id))
+        id == self.active || self.pair_now().is_some_and(|p| p.has(id)) || self.is_peek(id)
     }
 
-    fn split_with(&mut self, left: u32, right: u32) {
+    pub(super) fn split_with(&mut self, left: u32, right: u32) {
         if left == right || self.tab(left).is_none() || self.tab(right).is_none() {
             return;
         }
@@ -73,7 +73,7 @@ impl App {
         self.select(b);
     }
 
-    fn unsplit(&mut self, id: u32) {
+    pub(super) fn unsplit(&mut self, id: u32) {
         self.pairs.retain(|p| !p.has(id));
         self.layout();
         self.sh.dirty.set(true);
@@ -350,7 +350,9 @@ impl App {
             "side": self.cfg.side.iter().map(|i| json!({"name": i.name, "url": i.url, "live": live(&i.url).is_some(), "n": live(&i.url).map(|s| sidebar::unread(&s.title)).unwrap_or(0)})).collect::<Vec<_>>(),
             "sideOpen": self.side_open,
             "clean": self.sh.cleaned(url),
-            "guard": {"cookies": self.cfg.cookies, "links": self.cfg.clean_links, "scam": self.cfg.scam, "scams": self.sh.scam.borrow().as_ref().map(|l| l.len()), "scamTime": self.sh.scam.borrow().as_ref().map(|l| l.time)},
+            "warnWhy": match self.cur().map(|t| &t.show) { Some(Show::Scam(u)) => self.warn_why(u), _ => Value::Null },
+            "spaces": self.spaces_state(), "peek": self.peek_state(),
+            "guard": {"cookies": self.cfg.cookies, "links": self.cfg.clean_links, "scam": self.cfg.scam, "scan": self.cfg.scan, "scanol": self.cfg.scan_online, "vt": self.vt_key, "suggest": self.cfg.suggest, "scams": self.sh.scam.borrow().as_ref().map(|l| l.len()), "scamTime": self.sh.scam.borrow().as_ref().map(|l| l.time)},
         })
     }
 
@@ -383,9 +385,7 @@ impl App {
             "splitmenu" => self.popup_menu(self.active, 1),
             "scamok" => {
                 if let Some(Show::Scam(u)) = self.cur().map(|t| t.show.clone()) {
-                    if let Some(d) = self.sh.scam_hit(&u) {
-                        self.sh.scam_ok.borrow_mut().insert(d);
-                    }
+                    self.trust(&u);
                     self.go(self.active, u);
                 }
             }
@@ -482,7 +482,7 @@ impl App {
     }
 }
 
-/// Thêm hai mục vào menu chuột phải có sẵn khi bấm vào link.
+/// Thêm mục vào menu chuột phải có sẵn của trang: với link, và với đoạn đang bôi đen.
 pub fn link_menu(sh: &Rc<Shared>, id: u32, wv: &ICoreWebView2) -> windows::core::Result<()> {
     let mut tk = 0;
     let s = sh.clone();
@@ -492,7 +492,9 @@ pub fn link_menu(sh: &Rc<Shared>, id: u32, wv: &ICoreWebView2) -> windows::core:
                 let Some(a) = a else { return Ok(()) };
                 let t = a.ContextMenuTarget()?;
                 let url = gs(|p| t.LinkUri(p));
-                if !gb(|p| t.HasLinkUri(p)) || !urls::is_web(&url) {
+                let link = gb(|p| t.HasLinkUri(p)) && urls::is_web(&url);
+                let picked = if gb(|p| t.HasSelection(p)) && !s.private.get() { gs(|p| t.SelectionText(p)) } else { String::new() };
+                if !link && picked.trim().is_empty() {
                     return Ok(());
                 }
                 let env: ICoreWebView2Environment9 = s.env.borrow().as_ref().ok_or_else(windows::core::Error::empty)?.cast()?;
@@ -515,9 +517,17 @@ pub fn link_menu(sh: &Rc<Shared>, id: u32, wv: &ICoreWebView2) -> windows::core:
                     )?;
                     items.InsertValueAtIndex(at.unwrap_or(0), &it)
                 };
-                let (u1, u2) = (url.clone(), url);
+                let (u0, u1, u2) = (url.clone(), url.clone(), url);
+                if !picked.trim().is_empty() {
+                    let page = gs(|p| t.PageUri(p));
+                    add(find("copy"), "Lưu vào ghi chú", Box::new(move || Ev::NoteAdd(id, picked.clone(), page.clone())))?;
+                }
+                if !link {
+                    return Ok(());
+                }
                 add(find("copyLinkLocation"), "Chép link sạch", Box::new(move || Ev::LinkCopy(u1.clone())))?;
-                add(find("openLinkInNewWindow"), "Mở link ở nửa bên cạnh", Box::new(move || Ev::LinkBeside(id, u2.clone())))
+                add(find("openLinkInNewWindow"), "Mở link ở nửa bên cạnh", Box::new(move || Ev::LinkBeside(id, u2.clone())))?;
+                add(find("openLinkInNewWindow").or(Some(0)), "Xem nhanh (Alt + bấm)", Box::new(move || Ev::Peek(id, u0.clone())))
             })),
             &mut tk,
         )

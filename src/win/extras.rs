@@ -404,7 +404,7 @@ impl App {
     pub(super) fn apply_saving(&self) {
         self.sh.save_passwords.set(self.cfg.save_passwords);
         self.sh.save_forms.set(self.cfg.save_forms);
-        for wv in self.tabs.iter().filter_map(|t| t.wv.as_ref()).chain(self.svc.iter().map(|x| &x.1)) {
+        for wv in self.all_tabs().filter_map(|t| t.wv.as_ref()).chain(self.svc.iter().map(|x| &x.1)) {
             let _ = unsafe { wv.Settings() }.and_then(|st| view::saving(&self.sh, &st));
         }
     }

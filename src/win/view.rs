@@ -61,7 +61,7 @@ pub fn keys(sh: &Rc<Shared>, ctl: &ICoreWebView2Controller, chrome: bool) -> Res
                 }
                 let down = |k: VIRTUAL_KEY| GetKeyState(k.0 as i32) < 0;
                 let (ctrl, shift, alt) = (down(VK_CONTROL), down(VK_SHIFT), down(VK_MENU));
-                if app::is_shortcut(vk, ctrl, shift, alt, chrome) {
+                if app::is_shortcut(vk, ctrl, shift, alt, chrome) || (s.peeking.get() && vk == VK_ESCAPE.0 as u32) {
                     a.SetHandled(true)?;
                     s.push(Ev::Key { vk, ctrl, shift, alt, repeat: lp & (1 << 30) != 0 });
                 }
@@ -178,6 +178,7 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
         let st = wv.Settings()?;
         st.SetIsWebMessageEnabled(false)?;
         st.SetAreHostObjectsAllowed(false)?;
+        st.SetAreDevToolsEnabled(sh.dev.get())?;
         saving(sh, &st)?;
         if let Ok(s) = st.cast::<ICoreWebView2Settings8>() {
             s.SetIsReputationCheckingRequired(true)?; // SmartScreen: chặn trang lừa đảo, file độc hại
@@ -209,6 +210,7 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
         )?;
         let _ = multi::link_menu(sh, id, wv);
 
+        wv.AddScriptToExecuteOnDocumentCreated(&hs(peek::js()), None::<&ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>)?;
         if sh.video_button.get() {
             wv.AddScriptToExecuteOnDocumentCreated(&hs(&page_tools::video_js()), None::<&ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>)?;
         }
@@ -296,10 +298,17 @@ pub fn wire(sh: &Rc<Shared>, id: u32, ctl: &ICoreWebView2Controller, wv: &ICoreW
                 if matches!(scheme.as_str(), "file" | "edge" | "chrome" | "devtools" | "view-source" | "javascript") {
                     return a.SetCancel(true);
                 }
+                if let Some(u) = url.strip_prefix("dbrowser:peek?") {
+                    let u = url::form_urlencoded::parse(format!("u={}", u.replace('+', "%2B")).as_bytes()).next().map(|x| x.1.into_owned()).unwrap_or_default();
+                    if gb(|p| a.IsUserInitiated(p)) && urls::is_web(&u) {
+                        s.push(Ev::Peek(id, u));
+                    }
+                    return a.SetCancel(true);
+                }
                 if special(&s, id, &url) {
                     return a.SetCancel(true);
                 }
-                if s.scam_hit(&url).is_some() {
+                if s.scam_hit(&url).is_some() || s.fake_hit(&url) {
                     a.SetCancel(true)?;
                     s.pages.borrow_mut().entry(id).or_default().nav = 0;
                     s.push(Ev::Scam(id, url));

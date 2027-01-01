@@ -29,8 +29,9 @@ pub fn scheme(wv: &ICoreWebView2, theme: &str) {
 }
 
 /// Giao diện là một file HTML nhúng sẵn. Bản tiếng Anh được nhúng thêm bảng dịch.
-pub fn ui_html() -> String {
-    let h = include_str!("../../ui/index.html");
+pub fn ui_html(accent: &str) -> String {
+    // màu chủ đề được đặt sẵn từ đầu để cửa sổ không nháy màu mặc định
+    let h = &include_str!("../../ui/index.html").replacen("let ACC=\"\"", &format!("let ACC=\"{}\"", if start::accent_ok(accent) { accent } else { "" }), 1);
     if lang::english() {
         h.replacen("<html lang=\"vi\">", "<html lang=\"en\">", 1).replacen("const EN={}", &format!("const EN={}", lang::EN), 1)
     } else {
@@ -47,17 +48,22 @@ impl App {
         let c = &self.cfg;
         json!({
             "home": {"btn": c.home_button, "url": c.home_url, "startup": c.startup},
-            "look": {"theme": c.theme, "ui": c.ui, "bg": c.bg, "marks": c.start_marks, "stat": c.start_stat, "mine": self.store().mine()},
+            "dev": c.dev,
+            "look": {"accent": c.accent, "theme": c.theme, "ui": c.ui, "bg": c.bg, "marks": c.start_marks, "stat": c.start_stat, "mine": self.store().mine()},
             "zoom": {"now": (self.zoom_now() * 100.0).round(), "def": (c.zoom * 100.0).round(), "n": self.zooms.len()},
             "relang": self.launch.lang() != crate::core::launch::plan(c).lang(),
         })
     }
 
-    /// Gửi lại những thứ khung giao diện giữ riêng, sau khi nó nạp lần đầu hoặc nạp lại để đổi ngôn ngữ.
-    pub(super) fn resend(&self) {
+    pub(super) fn resend_icons(&self) {
         for t in self.tabs.iter().filter(|t| !t.icon.is_empty()) {
             self.post(json!({"t": "icon", "id": t.id, "data": t.icon}));
         }
+    }
+
+    /// Gửi lại những thứ khung giao diện giữ riêng, sau khi nó nạp lần đầu hoặc nạp lại để đổi ngôn ngữ.
+    pub(super) fn resend(&self) {
+        self.resend_icons();
         self.send_favs();
         if let Ok(v) = serde_json::from_str::<Value>(&self.geo) {
             self.post(v);
@@ -143,7 +149,7 @@ impl App {
 
     /// Trang cũ hiện lại mà không nạp lại thì WebView2 không báo biểu tượng lần nữa, nên phải tự hỏi.
     pub(super) fn refresh_icon(&self, id: u32) {
-        if let Some(wv) = self.tabs.iter().find(|t| t.id == id).and_then(|t| t.wv.as_ref()) {
+        if let Some(wv) = self.all_tabs().chain(self.peek.iter().map(|p| &p.tab)).find(|t| t.id == id).and_then(|t| t.wv.as_ref()) {
             view::fetch_icon(&self.sh, id, wv);
         }
     }
@@ -187,7 +193,7 @@ impl App {
     }
     /// Các tab khác cùng trang đổi theo.
     pub(super) fn zoom_same(&mut self, host: &str) {
-        let ids: Vec<u32> = self.tabs.iter().filter(|t| host.is_empty() || urls::host(&t.url) == host).map(|t| t.id).collect();
+        let ids: Vec<u32> = self.all_tabs().filter(|t| host.is_empty() || urls::host(&t.url) == host).map(|t| t.id).collect();
         for id in ids {
             self.apply_zoom(id);
         }
@@ -218,7 +224,7 @@ impl App {
     /// Áp cài đặt giao diện. Đổi ngôn ngữ thì nạp lại khung giao diện, các trang web đang mở không bị ảnh hưởng.
     pub(super) fn apply_theme(&self) {
         *self.sh.theme.borrow_mut() = self.cfg.theme.clone();
-        for wv in self.ui.iter().map(|u| &u.1).chain(self.svc.iter().map(|u| &u.1)).chain(self.tabs.iter().find_map(|t| t.wv.as_ref())) {
+        for wv in self.ui.iter().map(|u| &u.1).chain(self.svc.iter().map(|u| &u.1)).chain(self.all_tabs().find_map(|t| t.wv.as_ref())) {
             scheme(wv, &self.cfg.theme);
         }
     }
@@ -228,7 +234,7 @@ impl App {
         self.sh.ui_load.set(true);
         if let Some((_, wv)) = &self.ui {
             unsafe {
-                let _ = wv.NavigateToString(&hs(&ui_html()));
+                let _ = wv.NavigateToString(&hs(&ui_html(&self.cfg.accent)));
             }
         }
     }
@@ -241,6 +247,7 @@ impl App {
                 self.cfg.theme = s.into();
                 self.apply_theme();
             }
+            "accent" if start::accent_ok(s) => self.cfg.accent = s.to_ascii_lowercase(),
             "ui" if matches!(s, "vi" | "en") => {
                 self.cfg.ui = s.into();
                 lang::set(s);

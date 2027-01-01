@@ -18,7 +18,7 @@ pub fn dir() -> std::path::PathBuf {
 
 pub fn log(s: &str) {
     let _ = std::fs::create_dir_all(dir());
-    let name = if std::env::args().any(|a| a == "--private") { "an-danh-4.txt" } else { "ket-qua-11.txt" };
+    let name = if std::env::args().any(|a| a == "--private") { "an-danh-5.txt" } else { "ket-qua-16.txt" };
     if let Ok(mut f) = std::fs::File::options().create(true).append(true).open(dir().join(name)) {
         let _ = writeln!(f, "{s}");
     }
@@ -191,6 +191,22 @@ impl App {
         log(&format!("{label}: cặp {:?} đang dùng {} các tab (id, url, đã nạp, vị trí) {v:?}", self.pairs, self.active));
     }
 
+    /// Bấm chuột thật (qua giao thức gỡ lỗi, trang nhận là cú bấm của người dùng) vào giữa trang, có giữ Alt.
+    fn t_alt_click(&self) {
+        let Some(wv) = self.cur().and_then(|t| t.wv.clone()) else { return };
+        for k in ["mousePressed", "mouseReleased"] {
+            unsafe {
+                let _ = wv.CallDevToolsProtocolMethod(&hs("Input.dispatchMouseEvent"), &hs(&json!({"type": k, "x": 300, "y": 300, "button": "left", "buttons": 1, "clickCount": 1, "modifiers": 1}).to_string()), None::<&ICoreWebView2CallDevToolsProtocolMethodCompletedHandler>);
+            }
+        }
+    }
+    fn t_peek(&self, label: &str) {
+        log(&format!("{label}: khung={:?} vị trí khung={:?} trang dưới hiện={:?} số tab={}", self.peek.as_ref().map(|p| (&p.tab.url, &p.tab.title, p.tab.loading)), self.peek.as_ref().map(|p| self.t_rect(p.tab.host)), self.cur().map(|t| self.t_rect(t.host).4), self.tabs.len()));
+    }
+    fn t_dev(&self) -> Vec<bool> {
+        self.all_tabs().filter_map(|t| t.wv.as_ref()).map(|w| gb(|p| unsafe { w.Settings().and_then(|s| s.AreDevToolsEnabled(p)) })).collect()
+    }
+
     /// Gọi mỗi 500 ms từ tick(). Ba giai đoạn, giữa các giai đoạn D-Browser tự mở lại chính nó.
     pub fn selftest(&mut self) {
         let el = self.test.at.elapsed();
@@ -198,9 +214,16 @@ impl App {
         let first = !self.test.entered;
         self.test.entered = true;
         let hwnd = self.sh.hwnd.get();
+        if std::fs::read_to_string(dir().join("ket-qua-16.txt")).is_ok_and(|s| s.contains("===== xong")) {
+            if self.test.step < 900 {
+                self.test.step = 900;
+                self.on_close(true);
+            }
+            return;
+        }
         let idle = self.cur().is_some_and(|t| !t.loading);
-        let stage_file = dir().join("giai-doan.txt");
-        let stage: u32 = std::fs::read_to_string(&stage_file).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(6);
+        let stage_file = dir().join("giai-doan-16.txt");
+        let stage: u32 = std::fs::read_to_string(&stage_file).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(9);
         let set_stage = |n: u32| {
             let _ = std::fs::write(&stage_file, n.to_string());
         };
@@ -818,6 +841,386 @@ impl App {
                 if secs(2) {
                     shot(hwnd, "s9-menu");
                     log("===== xong");
+                    self.on_close(true);
+                    next = true;
+                }
+            }
+            // ---- vòng 12: chuột phải, gợi ý, quét virus, link giả mạo
+            (7, 1) => {
+                self.cfg.download_dir = dir().join("tai-ve-12").display().to_string();
+                let _ = std::fs::create_dir_all(&self.cfg.download_dir);
+                self.cfg.engine = "google".into();
+                self.t_ui(json!({"t":"set","k":"theme","v":"light"}));
+                self.t_nav("https://example.com/");
+                next = true;
+            }
+            (7, 2) => {
+                if loaded(15) {
+                    self.t_ui(json!({"t":"sug","v":"thời tiết"}));
+                    next = true;
+                }
+            }
+            (7, 3) => {
+                if secs(4) {
+                    log(&format!("gợi ý Google: {:?}", self.sug_web));
+                    self.cfg.engine = "bing".into();
+                    self.t_ui(json!({"t":"sug","v":"dự toán"}));
+                    next = true;
+                }
+            }
+            (7, 4) => {
+                if secs(4) {
+                    log(&format!("gợi ý Bing: {:?}", self.sug_web));
+                    self.cfg.engine = "duckduckgo".into();
+                    self.t_ui(json!({"t":"sug","v":"autocad"}));
+                    next = true;
+                }
+            }
+            (7, 5) => {
+                if secs(4) {
+                    log(&format!("gợi ý DuckDuckGo: {:?}", self.sug_web));
+                    self.cfg.engine = "google".into();
+                    // chuột phải thật vào thanh địa chỉ
+                    let w = find_render(self.ui_host);
+                    unsafe {
+                        let k = windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) as i32;
+                        let at = LPARAM((((62 * k / 96) << 16) | (420 * k / 96)) as isize);
+                        let _ = PostMessageW(Some(w), WM_MOUSEMOVE, WPARAM(0), at);
+                        let _ = PostMessageW(Some(w), WM_RBUTTONDOWN, WPARAM(2), at);
+                        let _ = PostMessageW(Some(w), WM_RBUTTONUP, WPARAM(0), at);
+                    }
+                    log(&format!("chuột phải vào thanh địa chỉ: tìm thấy khung = {}", !w.is_invalid()));
+                    next = true;
+                }
+            }
+            (7, 6) => {
+                if secs(3) {
+                    log(&format!("  đang ở ô địa chỉ = {} (cần true)", self.sh.main_field.get()));
+                    unsafe {
+                        let w = find_render(self.ui_host);
+                        let _ = PostMessageW(Some(w), WM_KEYDOWN, WPARAM(0x1b), LPARAM(0));
+                        let _ = PostMessageW(Some(w), WM_KEYUP, WPARAM(0x1b), LPARAM(0));
+                    }
+                    self.t_ui(json!({"t":"pastego","v":"example.org"}));
+                    next = true;
+                }
+            }
+            (7, 7) => {
+                if loaded(12) {
+                    self.t_state("dán và mở example.org");
+                    for u in ["https://www.vietcombank.com.vn/", "https://dichvucong.gov.vn/", "https://www.facebook.com/login", "https://accounts.google.com/", "https://vietcombank-xacthuc.com/", "https://dichvucong-gov.com/"] {
+                        log(&format!("  {u}: nghi giả mạo = {}", self.sh.fake_hit(u)));
+                    }
+                    self.t_nav("https://vietcombank-xacthuc.com/");
+                    next = true;
+                }
+            }
+            (7, 8) => {
+                if secs(3) {
+                    self.t_state("link giả mạo (cần lừa đảo)");
+                    let u = self.cur().map(|t| t.url.clone()).unwrap_or_default();
+                    log(&format!("  lý do: {}", self.warn_why(&u)));
+                    shot(hwnd, "t8-gia-mao");
+                    self.t_ui(json!({"t":"set","k":"scam","v":false}));
+                    log(&format!("  tắt công tắc: nghi giả mạo = {} (cần false)", self.sh.fake_hit(&u)));
+                    self.t_ui(json!({"t":"set","k":"scam","v":true}));
+                    self.t_ui(json!({"t":"httpback"}));
+                    self.t_ui(json!({"t":"adddl","url":"https://github.com/duongnx-lab/d-browser/releases/latest/download/D-Browser-Setup.exe"}));
+                    self.t_ui(json!({"t":"adddl","url":"https://github.com/duongnx-lab/d-browser/releases/latest/download/SHA256SUMS.txt"}));
+                    self.t_ui(json!({"t":"panel","v":"downloads"}));
+                    next = true;
+                }
+            }
+            (7, 9) => {
+                let v: Vec<_> = self.dls.iter().map(|d| format!("{} {} quét={:?}", d.name, d.done, d.scan)).collect();
+                let s = v.join("; ");
+                if !s.is_empty() && self.test.n != s.len() {
+                    self.test.n = s.len();
+                    log(&format!("  sau {} giây: {s}", self.test.at.elapsed().as_secs()));
+                }
+                let done = self.dls.iter().filter(|d| !matches!(d.scan, crate::core::av::Scan::No | crate::core::av::Scan::Running)).count();
+                if (done >= 2 && secs(3)) || secs(150) {
+                    log(&format!("tải và quét: {s}"));
+                    shot(hwnd, "t9-quet");
+                    next = true;
+                }
+            }
+            (7, 10) => {
+                if secs(1) {
+                    self.t_ui(json!({"t":"newtab"}));
+                    self.t_ui(json!({"t":"panel","v":"settings"}));
+                    next = true;
+                }
+            }
+            (7, 11) => {
+                if secs(3) {
+                    shot(hwnd, "t11-caidat");
+                    log("===== xong");
+                    self.on_close(true);
+                    next = true;
+                }
+            }
+            // ---- vòng 14: tra cứu online, tên phần mềm diệt virus, khoá VirusTotal (dùng khoá giả)
+            (8, 1) => {
+                self.cfg.download_dir = dir().join("tai-ve-14").display().to_string();
+                let _ = std::fs::create_dir_all(&self.cfg.download_dir);
+                self.t_ui(json!({"t":"vtkey","v":"khong-dung"}));
+                log(&format!("khoá sai: đã lưu={} (cần false)", self.vt_key));
+                let k = "ab".repeat(32);
+                self.t_ui(json!({"t":"vtkey","v":k}));
+                let raw = std::fs::read(crate::core::config::data_dir().join("virustotal.key")).unwrap_or_default();
+                log(&format!("khoá thử: đã lưu={} đọc lại đúng={} file có lộ khoá={} (cần true, true, false)", self.vt_key, super::safety::load_key() == k, String::from_utf8_lossy(&raw).contains("abab")));
+                std::thread::spawn(move || {
+                    use crate::core::online::lookup;
+                    let a = crate::core::net::https_agent();
+                    // mã băm mẫu trong tài liệu của Team Cymru, chỉ là dãy số, không có file nào
+                    let t = Instant::now();
+                    log(&format!("mã độc đã biết, không khoá: {:?} ({} ms)", lookup(&a, "9b573bc2555d8d35e4a2e927cc14217eb112f0725cb4ebff4878976a229fde45", ""), t.elapsed().as_millis()));
+                    log(&format!("cùng mã, khoá giả: {:?} (cần giống dòng trên)", lookup(&a, "9b573bc2555d8d35e4a2e927cc14217eb112f0725cb4ebff4878976a229fde45", &k)));
+                    log(&format!("file chưa ai biết: {:?} (cần New)", lookup(&a, &"12".repeat(32), "")));
+                });
+                next = true;
+            }
+            (8, 2) => {
+                if secs(12) {
+                    self.t_ui(json!({"t":"vtkey","v":""}));
+                    log(&format!("xoá khoá: còn={} đọc lại rỗng={}", self.vt_key, super::safety::load_key().is_empty()));
+                    self.t_ui(json!({"t":"set","k":"theme","v":"light"}));
+                    self.t_ui(json!({"t":"panel","v":"downloads"}));
+                    self.t_ui(json!({"t":"adddl","url":"https://github.com/duongnx-lab/d-browser/releases/latest/download/D-Browser-Setup.exe"}));
+                    next = true;
+                }
+            }
+            (8, 3) => {
+                let done = self.dls.iter().any(|d| !d.sha.is_empty() && !matches!(d.scan, crate::core::av::Scan::No | crate::core::av::Scan::Running));
+                if (done && secs(3)) || secs(90) {
+                    for d in &self.dls {
+                        log(&format!("{}: quét={:?} online={:?} sha={}", d.name, d.scan, d.online, d.sha));
+                    }
+                    shot(hwnd, "u3-quet");
+                    if let Some(d) = self.dls.last_mut() {
+                        // giả kết quả xấu để xem giao diện và chốt không cho mở, xoá file
+                        d.online = crate::core::online::Online::Rate(28);
+                    }
+                    self.push_dls();
+                    let id = self.dls.last().map(|d| d.id).unwrap_or(0);
+                    log(&format!("giả kết quả có mã độc: cho mở={} (cần false)", self.may_open(id)));
+                    next = true;
+                }
+            }
+            (8, 4) => {
+                if secs(2) {
+                    shot(hwnd, "u4-ma-doc");
+                    let (id, p) = self.dls.last().map(|d| (d.id, d.path.clone())).unwrap_or_default();
+                    self.t_ui(json!({"t":"dl","op":"delfile","id":id}));
+                    log(&format!("xoá file: còn trên đĩa={} còn trong danh sách={} (cần false, false)", std::path::Path::new(&p).exists(), self.dls.iter().any(|d| d.id == id)));
+                    log("===== xong");
+                    self.on_close(true);
+                    next = true;
+                }
+            }
+            // ---- vòng 15: xem nhanh, ghi chú, không gian làm việc, màu chủ đề, chế độ nhà phát triển
+            (9, 1) => {
+                self.cfg.download_dir = dir().join("tai-ve-15").display().to_string();
+                let _ = std::fs::create_dir_all(&self.cfg.download_dir);
+                for (k, v) in [("startup", json!("restore")), ("theme", json!("light")), ("accent", json!("")), ("dev", json!(false))] {
+                    self.t_ui(json!({"t":"set","k":k,"v":v}));
+                }
+                self.edit_notes(|v| v.clear());
+                self.t_nav("https://example.com/");
+                next = true;
+            }
+            (9, 2) => {
+                if loaded(20) {
+                    log(&format!("không gian: {}", self.spaces_state()));
+                    self.t_eval("phủ link kín trang", "(()=>{const a=document.querySelector('a');a.style='position:fixed;inset:0;opacity:.2';window.DAU='con-song';return a.href})()");
+                    next = true;
+                }
+            }
+            (9, 3) => {
+                if secs(2) {
+                    self.t_alt_click();
+                    next = true;
+                }
+            }
+            (9, 4) => {
+                if secs(12) {
+                    self.t_peek("Alt + bấm link (cần có khung, trang dưới ẩn, 1 tab)");
+                    shot(hwnd, "x4-xemnhanh");
+                    self.t_ui(json!({"t":"panel","v":"downloads"}));
+                    next = true;
+                }
+            }
+            (9, 5) => {
+                if secs(2) {
+                    self.t_peek("  mở thêm bảng bên phải, khung phải hẹp lại");
+                    shot(hwnd, "x5-xemnhanh-hep");
+                    self.t_ui(json!({"t":"panel","v":""}));
+                    log(&format!("  Esc: {} còn khung={} (cần true, false)", self.peek_key(0x1b, false, false), self.peek.is_some()));
+                    self.sh.push(Ev::Peek(self.active, "https://www.iana.org/domains".into()));
+                    next = true;
+                }
+            }
+            (9, 6) => {
+                if secs(10) {
+                    self.t_peek("mở lại bằng menu chuột phải");
+                    self.t_ui(json!({"t":"peekbeside"}));
+                    next = true;
+                }
+            }
+            (9, 7) => {
+                if secs(3) {
+                    self.t_split("đặt cạnh (cần một cặp, hai tab đều hiện)");
+                    shot(hwnd, "x7-datcanh");
+                    self.sh.push(Ev::Peek(self.active, "https://vietcombank-xacthuc.com/".into()));
+                    next = true;
+                }
+            }
+            (9, 8) => {
+                if secs(6) {
+                    self.t_state("xem nhanh link giả mạo (cần thành tab có cảnh báo)");
+                    self.t_peek("  ");
+                    shot(hwnd, "x8-giamao");
+                    let a = self.active;
+                    self.close_tab(a);
+                    let i = self.t_find("example.com");
+                    self.select(i);
+                    next = true;
+                }
+            }
+            (9, 9) => {
+                if secs(2) {
+                    let (a, u) = (self.active, "https://example.com/");
+                    self.note_selection(a, "This domain is for use in documentation examples", u);
+                    self.note_selection(a, "Định mức chi phí quản lý dự án", "https://thuvienphapluat.vn/a");
+                    self.t_ui(json!({"t":"notenew"}));
+                    let id = self.notes.iter().map(|n| n.id).max().unwrap_or(0);
+                    self.t_ui(json!({"t":"noteset","id":id,"text":"Tự gõ: gọi nhà cung cấp"}));
+                    log(&format!("ghi chú: {:?}", self.notes));
+                    let ids: Vec<u64> = self.notes.iter().map(|n| n.id).collect();
+                    self.t_ui(json!({"t":"noteexport","ids":ids}));
+                    log(&format!("  file Word: {:?}", std::fs::read_dir(self.dl_dir()).map(|d| d.flatten().map(|f| (f.file_name(), f.metadata().map(|m| m.len()).unwrap_or(0))).collect::<Vec<_>>())));
+                    self.t_ui(json!({"t":"panel","v":"notes"}));
+                    next = true;
+                }
+            }
+            (9, 10) => {
+                if secs(2) {
+                    shot(hwnd, "v10-ghichu");
+                    let id = self.notes.iter().find(|n| n.url.contains("example.com")).map(|n| n.id).unwrap_or(0);
+                    self.t_ui(json!({"t":"noteopen","id":id}));
+                    next = true;
+                }
+            }
+            (9, 11) => {
+                if secs(8) {
+                    self.t_state("mở nguồn của ghi chú");
+                    shot(hwnd, "v11-nguon");
+                    let a = self.active;
+                    self.close_tab(a);
+                    self.t_ui(json!({"t":"panel","v":"spaces"}));
+                    self.t_tabs("không gian Chung trước khi đổi");
+                    self.t_ui(json!({"t":"spacenew","name":"Công trình A","color":2,"tabs":false}));
+                    self.t_nav("https://www.iana.org/domains/reserved");
+                    next = true;
+                }
+            }
+            (9, 12) => {
+                if secs(8) {
+                    self.t_tabs("không gian mới");
+                    log(&format!("  {}", self.spaces_state()));
+                    log(&format!("  menu nút: {:?}", self.space_menu().iter().flatten().map(|m| m.0.to_string()).collect::<Vec<_>>()));
+                    log(&format!("  tab ở không gian khác đang ẩn: {:?} (cần toàn false)", self.spaces.tabs().map(|t| self.t_rect(t.host).4).collect::<Vec<_>>()));
+                    shot(hwnd, "x12-khonggian");
+                    self.new_tab(None, false);
+                    self.t_nav("https://example.org/");
+                    next = true;
+                }
+            }
+            (9, 13) => {
+                if loaded(12) {
+                    let a = self.active;
+                    log(&format!("  menu tab: {:?}", self.space_items().iter().flatten().map(|m| m.0.to_string()).collect::<Vec<_>>()));
+                    self.space_cmd(a, 30_000);
+                    self.t_tabs("chuyển example.org sang Chung, ở lại (cần 1 tab iana)");
+                    self.t_ui(json!({"t":"panel","v":""}));
+                    self.space_cmd(0, 40_000);
+                    next = true;
+                }
+            }
+            (9, 14) => {
+                if secs(3) {
+                    self.t_split("về Chung (cần cặp chia đôi như cũ, thêm example.org)");
+                    let i = self.t_find("example.com");
+                    self.select(i);
+                    self.t_eval("trang không bị nạp lại (cần con-song)", "window.DAU||'da nap lai'");
+                    next = true;
+                }
+            }
+            (9, 15) => {
+                if secs(2) {
+                    self.t_ui(json!({"t":"spacenew","name":"","color":4,"tabs":true}));
+                    self.t_tabs("tạo không gian mang theo tab");
+                    log(&format!("  {}", self.spaces_state()));
+                    self.save_session();
+                    self.t_ui(json!({"t":"set","k":"accent","v":"sen"}));
+                    self.t_ui(json!({"t":"panel","v":"settings"}));
+                    next = true;
+                }
+            }
+            (9, 16) => {
+                if secs(2) {
+                    shot(hwnd, "x16-mau-sen");
+                    self.t_ui(json!({"t":"set","k":"accent","v":"javascript"}));
+                    log(&format!("màu sai bị bỏ qua: {:?} (cần sen)", self.cfg.accent));
+                    self.t_ui(json!({"t":"set","k":"accent","v":"mat-ong"}));
+                    self.t_ui(json!({"t":"set","k":"theme","v":"dark"}));
+                    log(&format!("công cụ nhà phát triển khi tắt: {:?} (cần toàn false)", self.t_dev()));
+                    self.t_ui(json!({"t":"set","k":"dev","v":true}));
+                    log(&format!("  khi bật: {:?} (cần toàn true)", self.t_dev()));
+                    next = true;
+                }
+            }
+            (9, 17) => {
+                if secs(3) {
+                    shot(hwnd, "x17-mau-matong-toi");
+                    self.t_ui(json!({"t":"panel","v":""}));
+                    set_stage(10);
+                    window::RELAUNCH.with(|r| r.set(true));
+                    self.on_close(true);
+                    next = true;
+                }
+            }
+            (10, 1) => {
+                if secs(8) {
+                    log(&format!("sau khi mở lại (cần đang ở Không gian 2, màu mat-ong, dev true): {} màu={} dev={}", self.spaces_state(), self.cfg.accent, self.cfg.dev));
+                    self.t_split("  các tab");
+                    log(&format!("  tab ở không gian khác đã nạp: {} (cần 0)", self.spaces.tabs().filter(|t| t.wv.is_some()).count()));
+                    log(&format!("  ghi chú còn {}", super::notes::load().len()));
+                    shot(hwnd, "w1-molai");
+                    self.space_cmd(0, 40_001);
+                    next = true;
+                }
+            }
+            (10, 2) => {
+                if secs(8) {
+                    self.t_tabs("sang Công trình A (cần iana, đang nạp)");
+                    shot(hwnd, "w2-lexa");
+                    self.t_ui(json!({"t":"spacedel","id":1}));
+                    self.t_ui(json!({"t":"spacedel","id":2}));
+                    log(&format!("xoá hết không gian: {}", self.spaces_state()));
+                    self.t_tabs("  còn lại Chung");
+                    self.t_ui(json!({"t":"set","k":"accent","v":""}));
+                    self.t_ui(json!({"t":"set","k":"theme","v":"light"}));
+                    self.t_ui(json!({"t":"set","k":"dev","v":false}));
+                    next = true;
+                }
+            }
+            (10, 3) => {
+                if secs(3) {
+                    shot(hwnd, "w3-cuoi");
+                    log("===== xong");
+                    let _ = std::fs::remove_file(&stage_file);
                     self.on_close(true);
                     next = true;
                 }

@@ -2,7 +2,7 @@
 use super::app::{App, Show};
 use super::*;
 use crate::core::marks::{self, Bookmark};
-use crate::core::session::{Saved, SavedTab};
+use crate::core::session::Saved;
 use crate::core::{config, urls, CoreEv};
 use serde_json::{json, Value};
 
@@ -14,17 +14,28 @@ impl App {
     // ------------------------------------------------------------------ phiên làm việc
 
     pub(super) fn restore_session(&mut self) {
-        let Some(s) = &self.session else { return };
-        if self.cfg.startup != "restore" || self.fresh_window || s.others() {
-            return;
+        let start = self.open_spaces();
+        let mut saved = match &self.session {
+            Some(s) if self.cfg.startup == "restore" && !self.fresh_window && !s.others() => s.take(),
+            _ => Saved::default(),
+        };
+        if start != 0 {
+            saved = self.start_in(start, saved);
         }
-        let saved = s.take();
-        let n = saved.tabs.len();
-        let shift = self.next_group;
-        for g in &saved.groups {
-            self.next_group = self.next_group.max(g.id + shift);
+        if let Some(a) = self.unpack(saved) {
+            self.select(a);
         }
-        self.groups.extend(saved.groups.into_iter().map(|g| crate::core::groups::Group { id: g.id + shift, ..g }));
+    }
+
+    /// Dựng lại các tab đã lưu vào không gian đang mở. Trả về tab nên chọn.
+    pub(super) fn unpack(&mut self, saved: Saved) -> Option<u32> {
+        // nhóm được đánh số lại để không trùng với nhóm của không gian khác
+        let mut ren = std::collections::HashMap::new();
+        for g in saved.groups {
+            self.next_group += 1;
+            ren.insert(g.id, self.next_group);
+            self.groups.push(crate::core::groups::Group { id: self.next_group, ..g });
+        }
         let mut ids = vec![];
         let mut left: Option<(u32, f64)> = None;
         for t in saved.tabs.into_iter().take(200) {
@@ -33,46 +44,32 @@ impl App {
                 continue;
             }
             // Tab được khôi phục ở trạng thái ngủ: chỉ nạp trang khi người dùng bấm vào
-            let id = self.new_tab(None, true);
+            let mut x = self.blank_tab();
+            let id = x.id;
             if let Some((l, at)) = left.take() {
                 self.pairs.push(crate::core::split::Pair { l, r: id, at: crate::core::split::clamp(at) });
             } else if t.split > 0.0 {
                 left = Some((id, t.split));
             }
-            if let Some(x) = self.tab(id) {
-                x.url = t.url;
-                x.title = t.title;
-                x.pinned = t.pinned;
-                x.group = if t.group > 0 && !t.pinned { t.group + shift } else { 0 };
-                x.show = Show::Web;
-                ids.push(id);
-            }
+            x.group = if t.pinned { 0 } else { ren.get(&t.group).copied().unwrap_or(0) };
+            (x.url, x.title, x.pinned, x.show) = (t.url, t.title, t.pinned, Show::Web);
+            self.tabs.push(x);
+            ids.push(id);
         }
-        if n > 0 {
-            if let Some(id) = ids.get(saved.active).or(ids.last()) {
-                self.select(*id);
-            }
-        }
+        ids.get(saved.active).or(ids.last()).copied()
     }
 
     pub(super) fn save_session(&mut self) {
-        let Some(s) = &mut self.session else { return };
-        let mut out = Saved::default();
-        let kept = |t: &super::app::Tab| urls::is_web(&t.url) && t.show != Show::NewTab;
-        for t in &self.tabs {
-            if kept(t) {
-                if t.id == self.active {
-                    out.active = out.tabs.len();
-                }
-                out.tabs.push(SavedTab { url: t.url.clone(), title: t.title.clone(), pinned: t.pinned, group: t.group, split: self.pairs.iter().find(|p| p.l == t.id && self.tabs.iter().any(|x| x.id == p.r && kept(x))).map(|p| p.at).unwrap_or(0.0) });
-            }
+        self.save_spaces();
+        let out = self.common_tabs();
+        if let Some(s) = &mut self.session {
+            s.save(out);
         }
-        out.groups = self.groups.iter().filter(|g| out.tabs.iter().any(|t| t.group == g.id)).cloned().collect();
-        s.save(out);
     }
 
     pub(super) fn finish_session(&mut self, wipe: bool) {
         self.save_session();
+        self.spaces.release();
         if let Some(s) = self.session.take() {
             let keep = self.cfg.startup == "restore" && !wipe && !s.others();
             s.finish(keep);
@@ -96,22 +93,39 @@ impl App {
         self.post(json!({"t": "hist", "q": q, "skip": skip, "items": v}));
     }
 
-    pub(super) fn send_suggestions(&self, q: &str) {
-        let marks: Vec<_> = self.marks.iter().map(|m| (m.url.clone(), m.title.clone())).collect();
-        let tabs: Vec<_> = self.tabs.iter().filter(|t| t.id != self.active && urls::is_web(&t.url)).map(|t| (t.url.clone(), t.title.clone())).collect();
-        let none = crate::core::history::History::default();
-        let items = self.hist.as_deref().unwrap_or(&none).suggest(q, &marks, &tabs, 7);
-        let mut items = json!(items);
-        if let (Some((k, what, url)), Some(v)) = (crate::core::keywords::expand(&self.cfg.keywords, q), items.as_array_mut()) {
-            v.insert(0, json!({"kind": "find", "title": q.trim(), "url": urls::search(q.trim(), &self.cfg.engine)}));
-            v.insert(0, json!({"kind": "kw", "title": what, "name": k.name, "url": url}));
+    pub(super) fn send_suggestions(&mut self, q: &str) {
+        if self.cfg.suggest && !self.sh.private.get() && self.sug_web.0 != q {
+            self.sugg.ask(&self.cfg.engine, q);
         }
-        self.post(json!({"t": "sug", "q": q, "items": items}));
+        self.post_suggestions(q);
+    }
+
+    /// Thứ tự cố định: từ khoá tắt, trang đã biết, tìm cả cụm, rồi gợi ý của công cụ tìm kiếm. Phần tới sau
+    /// nằm cuối nên mục đang chọn không bị xê dịch.
+    pub(super) fn post_suggestions(&self, q: &str) {
+        let marks: Vec<_> = self.marks.iter().map(|m| (m.url.clone(), m.title.clone())).collect();
+        let tabs: Vec<_> = self.all_tabs().filter(|t| t.id != self.active && urls::is_web(&t.url)).map(|t| (t.url.clone(), t.title.clone())).collect();
+        let none = crate::core::history::History::default();
+        let web = self.cfg.suggest && !self.sh.private.get() && crate::core::suggest::allowed(q);
+        let find = |s: &str| urls::search(s, &self.cfg.engine);
+        let mut v: Vec<Value> = vec![];
+        if let Some((k, what, url)) = crate::core::keywords::expand(&self.cfg.keywords, q) {
+            v.push(json!({"kind": "kw", "title": what, "name": k.name, "url": url}));
+        }
+        let known = self.hist.as_deref().unwrap_or(&none).suggest(q, &marks, &tabs, if web { 4 } else { 7 });
+        v.extend(known.iter().map(|h| json!(h)));
+        if !q.trim().is_empty() {
+            v.push(json!({"kind": "find", "title": q.trim(), "url": find(q.trim())}));
+        }
+        if web && self.sug_web.0 == q {
+            v.extend(self.sug_web.1.iter().map(|s| json!({"kind": "web", "title": s, "url": find(s)})));
+        }
+        self.post(json!({"t": "sug", "q": q, "items": v}));
     }
 
     /// Bấm vào gợi ý "tab đang mở" thì chuyển tới tab đó thay vì mở trùng.
     pub(super) fn goto_tab(&mut self, url: &str) -> bool {
-        let id = self.tabs.iter().find(|t| t.url == url).map(|t| t.id);
+        let id = self.all_tabs().find(|t| t.url == url).map(|t| t.id);
         if let Some(id) = id {
             self.select(id);
         }

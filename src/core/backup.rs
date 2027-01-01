@@ -22,12 +22,14 @@ pub struct Data {
     pub marks: Vec<marks::Bookmark>,
     pub zoom: BTreeMap<String, f64>,
     pub icons: start::Icons,
+    pub notes: Vec<super::notes::Note>,
+    pub spaces: super::spaces::Book,
     /// (mã, ảnh lớn, ảnh nhỏ) dạng data: URL
     pub images: Vec<(String, String, String)>,
 }
 
 /// Những mục gắn với riêng máy này hoặc ảnh hưởng tới an toàn thì không đem theo.
-const LOCAL: [&str; 11] = ["lock", "lock_after", "lock_hello", "net_mode", "doh", "doh_port", "proxy", "download_dir", "size", "maximized", "rev"];
+const LOCAL: [&str; 13] = ["dev", "trusted", "lock", "lock_after", "lock_hello", "net_mode", "doh", "doh_port", "proxy", "download_dir", "size", "maximized", "rev"];
 
 pub fn portable(s: &config::Settings) -> Value {
     let mut v = serde_json::to_value(s).unwrap_or_default();
@@ -60,6 +62,9 @@ pub fn apply(cur: &config::Settings, saved: &Value) -> config::Settings {
     };
     one(&mut s.engine, &urls::ENGINES.map(|e| e.0), &cur.engine);
     one(&mut s.theme, &["system", "light", "dark"], &cur.theme);
+    if !start::accent_ok(&s.accent) {
+        s.accent = cur.accent.clone();
+    }
     one(&mut s.ui, &["vi", "en"], &cur.ui);
     one(&mut s.startup, &["restore", "start", "home"], &cur.startup);
     one(&mut s.tabs_at, &["top", "side", "icons"], &cur.tabs_at);
@@ -120,6 +125,7 @@ pub fn open(b: &[u8], password: &str) -> Result<Data, String> {
     flate2::read::ZlibDecoder::new(&z[..]).take(400 << 20).read_to_end(&mut raw).map_err(|_| bad())?;
     let mut d: Data = serde_json::from_slice(&raw).map_err(|_| bad())?;
     d.marks.retain(|m| urls::is_web(&m.url));
+    d.spaces = super::spaces::tidy(d.spaces);
     Ok(d)
 }
 

@@ -196,6 +196,8 @@ impl App {
             marks: self.marks.clone(),
             zoom: config::load(&config::data_dir().join("zoom.json")),
             icons: self.favs.clone(),
+            notes: super::notes::load(),
+            spaces: self.book(),
             images: st.mine().into_iter().filter_map(|i| Some((i.clone(), st.get(&i, false)?, st.get(&i, true)?))).collect(),
         }
     }
@@ -234,6 +236,9 @@ impl App {
             }
             added = marks::merge(m, d.marks.clone());
         });
+        let notes = d.notes.clone();
+        self.edit_notes(|v| crate::core::notes::merge(v, notes));
+        self.merge_spaces(d.spaces.clone());
         let st = nen::Store(dir.join("backgrounds"));
         let mut s = backup::apply(&self.cfg, &d.settings);
         for (old, big, small) in &d.images {
@@ -322,7 +327,7 @@ impl App {
                 self.cfg.reader.set(&s("k"), &v["v"]);
                 self.save();
                 let js = reader::look_js(&self.cfg.reader);
-                for wv in self.tabs.iter().filter(|t| t.reader).filter_map(|t| t.wv.as_ref()) {
+                for wv in self.all_tabs().filter(|t| t.reader).filter_map(|t| t.wv.as_ref()) {
                     view::eval(wv, &js, |_| {});
                 }
                 self.sh.dirty.set(true);

@@ -311,7 +311,7 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
         }
         let limit = Duration::from_secs(self.cfg.sleep as u64 * 60);
         let seen: Vec<u32> = self.tabs.iter().map(|t| t.id).filter(|t| self.visible(*t)).collect();
-        for t in &mut self.tabs {
+        for t in self.tabs.iter_mut().chain(self.spaces.tabs_mut()) {
             if seen.contains(&t.id) || t.wv.is_none() || t.audio || t.loading || t.from_popup || t.hidden.elapsed() < limit {
                 continue;
             }
@@ -337,6 +337,9 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
 
     /// Các mục menu chuột phải; None là vạch ngăn. (nhãn, lệnh, dùng được)
     pub fn tab_menu(&self, id: u32, kind: isize) -> Vec<Option<(HSTRING, usize, bool)>> {
+        if kind == 2 {
+            return self.space_menu();
+        }
         if kind == 1 {
             return self.split_items(id).into_iter().skip(1).collect();
         }
@@ -360,11 +363,12 @@ const a=f(document).map(v=>[v,v.offsetWidth*v.offsetHeight*(v.paused?1:4)]).sort
         .into_iter()
         .chain(self.split_items(id))
         .chain(self.group_menu(id))
+        .chain(self.space_items())
         .collect()
     }
 
     pub(super) fn tab_cmd(&mut self, id: u32, cmd: usize) {
-        if self.split_cmd(id, cmd) || self.group_cmd(id, cmd) {
+        if self.space_cmd(id, cmd) || self.split_cmd(id, cmd) || self.group_cmd(id, cmd) {
             return;
         }
         let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };

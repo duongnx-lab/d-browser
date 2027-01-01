@@ -1,5 +1,6 @@
 //! Phần lõi không phụ thuộc giao diện: chạy và kiểm thử được trên mọi hệ điều hành.
 pub mod aria;
+pub mod av;
 pub mod backup;
 pub mod config;
 pub mod doh;
@@ -13,16 +14,21 @@ pub mod launch;
 pub mod links;
 pub mod marks;
 pub mod net;
+pub mod notes;
+pub mod online;
+pub mod phish;
 pub mod reader;
 pub mod scam;
 pub mod selfup;
 pub mod session;
 pub mod sidebar;
+pub mod spaces;
 pub mod split;
 pub mod start;
 pub mod stitch;
 pub mod share;
 pub mod shield;
+pub mod suggest;
 pub mod tools;
 pub mod translate;
 pub mod update;
@@ -63,6 +69,12 @@ pub enum CoreEv {
     Share,
     ShareReady(Vec<(String, std::net::Ipv4Addr)>, share::Fw),
     ShareFiles(Vec<std::path::PathBuf>),
+    /// Kết quả quét virus của một lượt tải.
+    Scanned(u32, av::Scan),
+    /// Kết quả tra cứu online: (lượt tải, mã băm SHA-256, kết quả).
+    Online(u32, String, online::Online),
+    /// Gợi ý từ khoá cho nội dung đang gõ.
+    Suggest(String, Vec<String>),
 }
 
 /// Kênh gửi sự kiện, kèm hàm "đánh thức" vòng lặp thông điệp của cửa sổ.
