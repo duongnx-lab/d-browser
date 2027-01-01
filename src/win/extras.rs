@@ -316,6 +316,47 @@ impl App {
         }
     }
 
+    // ---- chế độ dành cho nhà phát triển
+
+    /// Nạp lại tiện ích từ thư mục của nó. Nếu bản đang có trong thư mục xin thêm quyền thì hỏi lại như lúc cài.
+    pub(super) fn ext_reload(&mut self, id: &str) {
+        let Some(x) = self.exts.iter().find(|x| x.id == id && self.cfg.dev).cloned() else { return };
+        self.ext_close();
+        match ext::read(Path::new(&x.dir)) {
+            Ok(n) => {
+                let n = ext::Ext { id: x.id.clone(), store: x.store, enabled: x.enabled, dir: x.dir.clone(), ..n };
+                if n.perms.is_subset(&x.perms) {
+                    self.toast(&format!("Đã tải lại tiện ích {}", n.name));
+                    self.ext_add(n);
+                } else {
+                    self.ext_ask = Some(Box::new(n));
+                }
+                self.ext_msg = Value::Null;
+            }
+            Err(e) => self.ext_msg = json!({"error": e}),
+        }
+        self.sh.dirty.set(true);
+    }
+
+    pub(super) fn ext_dir(&self, id: &str) {
+        if let Some(x) = self.exts.iter().find(|x| x.id == id).filter(|x| !x.dir.contains('"') && Path::new(&x.dir).is_dir()) {
+            app::shell("explorer.exe", Some(&format!("\"{}\"", x.dir)));
+        }
+    }
+
+    /// Mở cửa sổ bật ra của tiện ích cùng công cụ kiểm tra của nó.
+    pub(super) fn ext_inspect(&mut self, id: &str) {
+        if !self.cfg.dev {
+            return;
+        }
+        self.ext_show(id);
+        if let Some((_, wv)) = self.svc.as_ref().filter(|_| self.ext_open.is_some()) {
+            unsafe {
+                let _ = wv.OpenDevToolsWindow();
+            }
+        }
+    }
+
     pub(super) fn ext_remove(&mut self, id: &str) {
         if let Some(o) = self.ext_objs.remove(id) {
             // thư mục do người dùng tự chọn thì không bao giờ xoá
@@ -388,7 +429,7 @@ impl App {
             "toolVer": tools::TOOLS.iter().map(|t| (t.name.to_string(), json!(tools::version(t.name)))).collect::<serde_json::Map<_, _>>(),
             "updating": self.updating, "updateTime": update::state().time,
             "exts": self.exts.iter().map(|x| json!({"id": x.id, "name": x.name, "version": x.version, "desc": x.description, "icon": x.icon,
-                "popup": !x.popup.is_empty(), "options": !x.options.is_empty(), "on": x.enabled, "more": more(x)})).collect::<Vec<_>>(),
+                "dir": if x.store { String::new() } else { x.dir.clone() }, "popup": !x.popup.is_empty(), "options": !x.options.is_empty(), "on": x.enabled, "more": more(x)})).collect::<Vec<_>>(),
             "extAsk": self.ext_ask.as_ref().map(|x| json!({"name": x.name, "version": x.version, "desc": x.description, "icon": x.icon, "store": x.store,
                 "warn": ext::warnings(&x.perms), "have": self.exts.iter().any(|y| y.id == x.id)})),
             "extMsg": self.ext_msg,

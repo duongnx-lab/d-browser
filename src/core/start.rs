@@ -1,5 +1,6 @@
 //! Trang khởi động: ảnh nền có sẵn, ảnh của người dùng và biểu tượng của dấu trang.
-use super::config;
+use super::marks::Bookmark;
+use super::{config, net, urls};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -66,6 +67,60 @@ impl Store {
     }
 }
 
+/// Trang mẫu đặt sẵn ở trang khởi động. Đây là dấu trang bình thường, người dùng sửa và xoá được.
+pub const SITES: [(&str, &str); 10] = [
+    ("YouTube", "https://www.youtube.com/"),
+    ("Facebook", "https://www.facebook.com/"),
+    ("Gmail", "https://mail.google.com/"),
+    ("Google Drive", "https://drive.google.com/"),
+    ("Zalo", "https://chat.zalo.me/"),
+    ("VnExpress", "https://vnexpress.net/"),
+    ("24h", "https://www.24h.com.vn/"),
+    ("Google Maps", "https://maps.google.com/"),
+    ("TikTok", "https://www.tiktok.com/"),
+    ("Shopee", "https://shopee.vn/"),
+];
+
+/// Thêm những trang mẫu chưa có ở trang khởi động, trả về số trang đã thêm.
+/// Trang đã lưu trong một thư mục vẫn được thêm, vì mục trong thư mục không hiện ở trang khởi động.
+pub fn add_sites(m: &mut Vec<Bookmark>) -> usize {
+    let key = |u: &str| urls::host(u).trim_start_matches("www.").to_string();
+    let n = m.len();
+    for (t, u) in SITES {
+        if let Some(b) = m.iter_mut().find(|b| b.url == u) {
+            b.folder.clear();
+        } else if !m.iter().any(|b| b.folder.is_empty() && key(&b.url) == key(u)) {
+            m.push(Bookmark { title: t.into(), url: u.into(), folder: String::new() });
+        }
+    }
+    m.len() - n
+}
+
+/// Trang mẫu đang có trong dấu trang mà chưa có biểu tượng.
+pub fn no_icon(m: &[Bookmark], have: &Icons) -> Vec<String> {
+    SITES.iter().filter(|s| m.iter().any(|b| b.url == s.1)).map(|s| urls::host(s.1)).filter(|h| !have.contains_key(h)).collect()
+}
+
+/// Lấy biểu tượng thật của từng trang: hỏi dịch vụ biểu tượng của Google, không được thì hỏi thẳng trang đó.
+pub fn fetch_icons(hosts: &[String]) -> Vec<(String, String)> {
+    let a = net::https_agent();
+    let get = |u: String| -> Option<String> {
+        let b = a.get(&u).call().ok()?.body_mut().with_config().limit(16_000).read_to_vec().ok()?;
+        icon_uri(&b)
+    };
+    hosts.iter().filter_map(|h| get(format!("https://www.google.com/s2/favicons?domain={h}&sz=64")).or_else(|| get(format!("https://{h}/favicon.ico"))).map(|d| (h.clone(), d))).collect()
+}
+fn icon_uri(b: &[u8]) -> Option<String> {
+    let mime = match b {
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+        [0, 0, 1, 0, ..] => "image/x-icon",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
+        _ => return None,
+    };
+    Some(format!("data:{mime};base64,{}", B64.encode(b)))
+}
+
 /// Biểu tượng trang (tên máy chủ -> data: URL) cho những trang có trong dấu trang.
 pub type Icons = BTreeMap<String, String>;
 
@@ -87,6 +142,21 @@ pub fn accent_ok(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sites() {
+        let b = |t: &str, u: &str, f: &str| Bookmark { title: t.into(), url: u.into(), folder: f.into() };
+        let mut m = vec![b("Của tôi", "https://a.vn/", ""), b("YT", "https://youtube.com/feed", ""), b("Zalo", "https://chat.zalo.me/", "Việc"), b("FB", "https://facebook.com/x", "Việc")];
+        assert_eq!(add_sites(&mut m), 8);
+        assert_eq!(m[0].title, "Của tôi");
+        assert!(m[2].folder.is_empty() && m[3].folder == "Việc");
+        assert_eq!(m.iter().filter(|b| b.url.contains("youtube")).count(), 1);
+        assert_eq!(add_sites(&mut m), 0);
+        let mut i = Icons::new();
+        assert_eq!(no_icon(&m, &i).len(), 9);
+        i.insert("vnexpress.net".into(), "data:image/png;base64,x".into());
+        assert_eq!(no_icon(&m, &i).len(), 8);
+        assert!(icon_uri(b"\x89PNG\r\n").is_some() && icon_uri(b"<html>").is_none() && icon_uri(b"<svg onload=x>").is_none());
+    }
     #[test]
     fn store() {
         let d = std::env::temp_dir().join(format!("nen{}", std::process::id()));

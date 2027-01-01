@@ -13,6 +13,9 @@ mod safety;
 mod secure;
 mod share;
 mod spaces;
+mod trans;
+mod voice;
+mod weather;
 mod start;
 mod workspace;
 #[cfg(feature = "selftest")]
@@ -66,6 +69,15 @@ pub enum Ev {
     PeekShot(u32, String, Vec<u8>),
     /// Lưu đoạn bôi đen vào ghi chú: (tab, chữ, địa chỉ trang).
     NoteAdd(u32, String, String),
+    /// Dịch đoạn bôi đen, và các sự kiện của bảng dịch.
+    Translate(String),
+    TransView(Option<ICoreWebView2Controller>),
+    TransMsg(String),
+    /// Khung nạp trang Google Dịch trong bảng, và trang đó đã nạp xong (có được không).
+    TransWeb(Option<ICoreWebView2Controller>),
+    TransDone(bool),
+    TransClose,
+    TransBlur,
     /// File kéo thả vào bảng gửi sang điện thoại.
     UiFiles(Vec<std::path::PathBuf>),
     TabView(u32, Option<ICoreWebView2Controller>, After),

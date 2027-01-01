@@ -48,8 +48,8 @@ impl App {
         let c = &self.cfg;
         json!({
             "home": {"btn": c.home_button, "url": c.home_url, "startup": c.startup},
-            "dev": c.dev,
-            "look": {"accent": c.accent, "theme": c.theme, "ui": c.ui, "bg": c.bg, "marks": c.start_marks, "stat": c.start_stat, "mine": self.store().mine()},
+            "dev": c.dev, "to": c.to_lang,
+            "look": {"accent": c.accent, "theme": c.theme, "ui": c.ui, "bg": c.bg, "marks": c.start_marks, "stat": c.start_stat, "wx": c.start_wx, "cal": c.start_cal, "mic": self.mic_state(), "mine": self.store().mine()},
             "zoom": {"now": (self.zoom_now() * 100.0).round(), "def": (c.zoom * 100.0).round(), "n": self.zooms.len()},
             "relang": self.launch.lang() != crate::core::launch::plan(c).lang(),
         })
@@ -73,6 +73,35 @@ impl App {
     pub(super) fn send_favs(&self) {
         let m: serde_json::Map<_, _> = self.fav_hosts().into_iter().filter_map(|h| self.favs.get(&h).map(|d| (h.clone(), json!(d)))).collect();
         self.post(json!({"t": "favs", "items": m}));
+    }
+
+    /// Lần đầu chạy bản có trang mẫu thì thêm vào; sau đó chỉ lấy bù biểu tượng còn thiếu.
+    pub(super) fn seed_sites(&mut self) {
+        if self.sh.private.get() {
+            return;
+        }
+        if !self.cfg.sites {
+            self.cfg.sites = true;
+            self.save();
+            self.edit_marks(|m| {
+                start::add_sites(m);
+            });
+        }
+        self.site_icons();
+    }
+    fn site_icons(&self) {
+        let miss = start::no_icon(&self.marks, &self.favs);
+        if !miss.is_empty() {
+            let bus = self.bus.clone();
+            std::thread::spawn(move || bus.send(crate::core::CoreEv::Icons(start::fetch_icons(&miss))));
+        }
+    }
+    pub(super) fn on_site_icons(&mut self, v: Vec<(String, String)>) {
+        // trang nào người dùng đã mở trong lúc chờ thì giữ biểu tượng lấy từ chính trang đó
+        let n = v.iter().filter(|(h, d)| !self.favs.contains_key(h) && start::keep_icon(&mut self.favs, h, d)).count();
+        if n > 0 {
+            self.save_favs();
+        }
     }
 
     pub(super) fn on_icon(&mut self, id: u32, data: &str) {
@@ -257,6 +286,9 @@ impl App {
             "bg" if s.is_empty() || matches!(s, "auto" | "daily") || self.store().exists(s) => self.cfg.bg = s.into(),
             "smarks" => self.cfg.start_marks = b,
             "sstat" => self.cfg.start_stat = b,
+            "swx" => self.cfg.start_wx = b,
+            "scal" => self.cfg.start_cal = b,
+            "to" if crate::core::translate::is_lang(s) => self.cfg.to_lang = s.into(),
             "homebtn" => self.cfg.home_button = b,
             "startup" if matches!(s, "restore" | "start" | "home") => self.cfg.startup = s.into(),
             "zoom" => {
@@ -290,6 +322,12 @@ impl App {
             "zoomclear" => {
                 self.zooms.clear();
                 self.zoom_same("");
+            }
+            "sites" => {
+                let mut n = 0;
+                self.edit_marks(|m| n = start::add_sites(m));
+                self.toast(&if n > 0 { format!("Đã thêm {n} trang mẫu") } else { "Các trang mẫu đã có đủ".into() });
+                self.site_icons();
             }
             "bgget" => {
                 let id = s("id");

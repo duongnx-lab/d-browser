@@ -29,7 +29,7 @@ pub struct Data {
 }
 
 /// Những mục gắn với riêng máy này hoặc ảnh hưởng tới an toàn thì không đem theo.
-const LOCAL: [&str; 13] = ["dev", "trusted", "lock", "lock_after", "lock_hello", "net_mode", "doh", "doh_port", "proxy", "download_dir", "size", "maximized", "rev"];
+const LOCAL: [&str; 15] = ["dev", "place", "sites", "trusted", "lock", "lock_after", "lock_hello", "net_mode", "doh", "doh_port", "proxy", "download_dir", "size", "maximized", "rev"];
 
 pub fn portable(s: &config::Settings) -> Value {
     let mut v = serde_json::to_value(s).unwrap_or_default();

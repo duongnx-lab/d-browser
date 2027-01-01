@@ -18,7 +18,7 @@ pub fn dir() -> std::path::PathBuf {
 
 pub fn log(s: &str) {
     let _ = std::fs::create_dir_all(dir());
-    let name = if std::env::args().any(|a| a == "--private") { "an-danh-5.txt" } else { "ket-qua-16.txt" };
+    let name = if std::env::args().any(|a| a == "--private") { "an-danh-6.txt" } else { "ket-qua-21.txt" };
     if let Ok(mut f) = std::fs::File::options().create(true).append(true).open(dir().join(name)) {
         let _ = writeln!(f, "{s}");
     }
@@ -118,6 +118,12 @@ impl App {
     fn t_ui(&mut self, v: Value) {
         self.on_ui(&v);
     }
+    /// Bấm một nút trong khung giao diện, đúng đường người dùng đi.
+    fn t_click(&self, sel: &str) {
+        if let Some((_, w)) = &self.ui {
+            view::eval(w, &format!("(e=>(e?.click(),!!e))(document.querySelector({sel:?}))"), |r| log(&format!("  bấm được: {r}")));
+        }
+    }
     fn t_js(&self, label: &'static str, js: &str) {
         if let Some(wv) = self.cur().and_then(|t| t.wv.clone()) {
             unsafe {
@@ -200,6 +206,26 @@ impl App {
             }
         }
     }
+    fn t_right_click(&self) {
+        let Some(wv) = self.cur().and_then(|t| t.wv.clone()) else { return };
+        for k in ["mousePressed", "mouseReleased"] {
+            unsafe {
+                let _ = wv.CallDevToolsProtocolMethod(&hs("Input.dispatchMouseEvent"), &hs(&json!({"type": k, "x": 200, "y": 60, "button": "right", "buttons": 2, "clickCount": 1}).to_string()), None::<&ICoreWebView2CallDevToolsProtocolMethodCompletedHandler>);
+            }
+        }
+    }
+    fn t_trans(&self, label: &str) {
+        let (h, open, shown, web, _) = self.trans_test();
+        let mut r = RECT::default();
+        unsafe {
+            let _ = GetWindowRect(h, &mut r);
+        }
+        log(&format!("{label}: mở={open} hiện={} trang đã nạp={shown} vị trí=({}, {}) cỡ={}x{} địa chỉ={:?}", unsafe { IsWindowVisible(h).as_bool() }, r.left, r.top, r.right - r.left, r.bottom - r.top, web.map(|w| gs(|p| unsafe { w.Source(p) }))));
+    }
+    fn t_wx(&self, label: &str) {
+        let (p, d) = (&self.cfg.place, &self.wx.data);
+        log(&format!("{label}: nơi={:?}/{:?} định vị={} | đúng nơi={} lúc {} hiện tại={:?} | {} giờ từ {:?} | {} ngày: {:?}", p.name, p.prov, p.gps, d.of(p), d.at, d.now, d.hours.len(), d.hours.first(), d.days.len(), d.days.last()));
+    }
     fn t_peek(&self, label: &str) {
         log(&format!("{label}: khung={:?} vị trí khung={:?} trang dưới hiện={:?} số tab={}", self.peek.as_ref().map(|p| (&p.tab.url, &p.tab.title, p.tab.loading)), self.peek.as_ref().map(|p| self.t_rect(p.tab.host)), self.cur().map(|t| self.t_rect(t.host).4), self.tabs.len()));
     }
@@ -214,7 +240,7 @@ impl App {
         let first = !self.test.entered;
         self.test.entered = true;
         let hwnd = self.sh.hwnd.get();
-        if std::fs::read_to_string(dir().join("ket-qua-16.txt")).is_ok_and(|s| s.contains("===== xong")) {
+        if std::fs::read_to_string(dir().join("ket-qua-21.txt")).is_ok_and(|s| s.contains("===== xong")) {
             if self.test.step < 900 {
                 self.test.step = 900;
                 self.on_close(true);
@@ -222,8 +248,8 @@ impl App {
             return;
         }
         let idle = self.cur().is_some_and(|t| !t.loading);
-        let stage_file = dir().join("giai-doan-16.txt");
-        let stage: u32 = std::fs::read_to_string(&stage_file).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(9);
+        let stage_file = dir().join("giai-doan-21.txt");
+        let stage: u32 = std::fs::read_to_string(&stage_file).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(12);
         let set_stage = |n: u32| {
             let _ = std::fs::write(&stage_file, n.to_string());
         };
@@ -1221,6 +1247,240 @@ impl App {
                     shot(hwnd, "w3-cuoi");
                     log("===== xong");
                     let _ = std::fs::remove_file(&stage_file);
+                    self.on_close(true);
+                    next = true;
+                }
+            }
+            // ---- vòng 17: thời tiết, lịch âm, dịch đoạn bôi đen, chế độ nhà phát triển của tiện ích
+            (11, 1) => {
+                for (k, v) in [("startup", json!("start")), ("theme", json!("light")), ("accent", json!("")), ("dev", json!(false)), ("swx", json!(true)), ("scal", json!(true)), ("to", json!("vi"))] {
+                    self.t_ui(json!({"t":"set","k":k,"v":v}));
+                }
+                self.t_ui(json!({"t":"wxforget"}));
+                let a = self.active;
+                self.show_start(a);
+                // thời tiết và định vị đã đạt ở lần chạy trước, lần này đi thẳng tới phần dịch
+                self.t_ui(json!({"t":"wxpick","i":5}));
+                self.t_nav("https://example.com/");
+                self.test.step = 4;
+                next = true;
+            }
+            (11, 2) => {
+                if secs(3) {
+                    shot(hwnd, "y2-chua-chon-noi");
+                    self.t_ui(json!({"t":"wxpick","i":5}));
+                    next = true;
+                }
+            }
+            (11, 3) => {
+                if secs(12) {
+                    self.t_wx("thời tiết Hải Dương (cần 24 giờ, 8 ngày)");
+                    shot(hwnd, "y3-thoitiet");
+                    self.t_ui(json!({"t":"set","k":"theme","v":"dark"}));
+                    self.t_ui(json!({"t":"wxlocate"}));
+                    next = true;
+                }
+            }
+            (11, 4) => {
+                if secs(35) {
+                    self.t_wx("sau khi định vị");
+                    shot(hwnd, "y4-dinhvi");
+                    self.t_ui(json!({"t":"set","k":"theme","v":"light"}));
+                    self.t_nav("https://example.com/");
+                    next = true;
+                }
+            }
+            (11, 5) => {
+                if loaded(20) {
+                    if let Some(w) = self.cur().and_then(|t| t.wv.clone()) {
+                        view::eval_async(&w, "(async()=>{try{return 'Translator' in self?'en>vi '+await Translator.availability({sourceLanguage:'en',targetLanguage:'vi'})+', vi>en '+await Translator.availability({sourceLanguage:'vi',targetLanguage:'en'})+', detector '+('LanguageDetector' in self):'không có'}catch(e){return String(e)}})()", |v| log(&format!("bộ dịch có sẵn trong WebView2: {v}")));
+                    }
+                    self.t_eval("bôi đen cả trang", "(()=>{const p=document.querySelector('p');p.style='position:fixed;left:0;top:0;right:0;height:140px;margin:0;font-size:24px';getSelection().selectAllChildren(p);return getSelection().toString().length})()");
+                    next = true;
+                }
+            }
+            (11, 6) => {
+                if secs(2) {
+                    self.t_right_click();
+                    next = true;
+                }
+            }
+            (11, 7) => {
+                if secs(3) {
+                    self.sh.push(Ev::Translate("The cost estimate must be approved before construction begins.\n\nSecond paragraph: 15% VAT & fees.".into()));
+                    next = true;
+                }
+            }
+            (11, 8) => {
+                if secs(8) {
+                    self.t_trans("dịch sang tiếng Việt");
+                    shot(self.trans_test().0, "z8-dich");
+                    if let Some(w) = self.trans_test().3 {
+                        view::eval(&w, "(document.body.innerText||'').slice(0,600)+' | rộng '+document.documentElement.scrollWidth+'/'+innerWidth", |v| log(&format!("  chữ trong trang: {v}")));
+                    }
+                    self.trans_msg(r#"{"t":"lang","v":"ja"}"#);
+                    next = true;
+                }
+            }
+            (11, 9) => {
+                if secs(5) {
+                    self.t_trans("đổi sang tiếng Nhật");
+                    log(&format!("  ngôn ngữ đích đã nhớ: {} (cần ja)", self.cfg.to_lang));
+                    shot(self.trans_test().0, "z9-nhat");
+                    self.trans_msg(r#"{"t":"pin","v":true}"#);
+                    unsafe {
+                        let _ = SetForegroundWindow(hwnd);
+                    }
+                    next = true;
+                }
+            }
+            (11, 10) => {
+                if secs(2) {
+                    self.t_trans("ghim rồi bấm về trình duyệt (cần mở=true)");
+                    self.trans_msg(r#"{"t":"pin","v":false}"#);
+                    unsafe {
+                        let _ = SetForegroundWindow(self.trans_test().0);
+                        let _ = SetForegroundWindow(hwnd);
+                    }
+                    next = true;
+                }
+            }
+            (11, 11) => {
+                if secs(2) {
+                    self.t_trans("bỏ ghim rồi bấm về trình duyệt (cần mở=false)");
+                    self.t_ui(json!({"t":"set","k":"to","v":"vi"}));
+                    self.sh.push(Ev::Translate("word ".repeat(1400)));
+                    next = true;
+                }
+            }
+            (11, 12) => {
+                if secs(8) {
+                    let h = self.trans_test().0;
+                    self.t_trans("đoạn 7.000 ký tự");
+                    shot(h, "z12-dai");
+                    self.trans_msg(r#"{"t":"close"}"#);
+                    self.t_trans("  đóng");
+                    // tiện ích tự viết
+                    let d = dir().join("tien-ich-thu");
+                    let _ = std::fs::create_dir_all(&d);
+                    let _ = std::fs::write(d.join("manifest.json"), r#"{"manifest_version":3,"name":"Thu nghiem","version":"0.1","description":"Tien ich de thu","action":{"default_popup":"p.html"}}"#);
+                    let _ = std::fs::write(d.join("p.html"), "<!doctype html><meta charset=utf-8><title>p</title><p>Xin chao 0.1");
+                    self.t_ui(json!({"t":"set","k":"dev","v":true}));
+                    self.on_ext_ready(crate::core::ext::read(&d).map(Box::new));
+                    self.t_ui(json!({"t":"panel","v":"ext"}));
+                    self.t_ui(json!({"t":"extadd"}));
+                    next = true;
+                }
+            }
+            (11, 13) => {
+                if secs(4) {
+                    let l = |a: &App| a.exts.iter().map(|x| (x.name.clone(), x.version.clone(), x.id.clone(), x.store)).collect::<Vec<_>>();
+                    log(&format!("tiện ích từ thư mục: {:?} lỗi={}", l(self), self.ext_msg));
+                    shot(hwnd, "y13-tienich");
+                    let d = dir().join("tien-ich-thu");
+                    let _ = std::fs::write(d.join("manifest.json"), r#"{"manifest_version":3,"name":"Thu nghiem","version":"0.2","description":"Tien ich de thu","action":{"default_popup":"p.html"}}"#);
+                    let id = self.exts.iter().find(|x| x.name == "Thu nghiem").map(|x| x.id.clone()).unwrap_or_default();
+                    self.t_ui(json!({"t":"extreload","id":id}));
+                    next = true;
+                }
+            }
+            (11, 14) => {
+                if secs(4) {
+                    log(&format!("sau khi tải lại (cần 0.2): {:?} lỗi={}", self.exts.iter().map(|x| (&x.name, &x.version)).collect::<Vec<_>>(), self.ext_msg));
+                    let id = self.exts.iter().find(|x| x.name == "Thu nghiem").map(|x| x.id.clone()).unwrap_or_default();
+                    self.t_ui(json!({"t":"extdel","id":id}));
+                    self.t_ui(json!({"t":"set","k":"dev","v":false}));
+                    next = true;
+                }
+            }
+            (11, 15) => {
+                if secs(2) {
+                    log(&format!("gỡ rồi còn {} tiện ích, thư mục gốc còn nguyên={}", self.exts.len(), dir().join("tien-ich-thu").join("manifest.json").exists()));
+                    log("===== xong");
+                    self.on_close(true);
+                    next = true;
+                }
+            }
+            // ---- vòng 20: trang mẫu và tìm bằng giọng nói
+            (12, 1) => {
+                if first {
+                    for (k, v) in [("startup", json!("start")), ("theme", json!("light")), ("accent", json!("")), ("swx", json!(true)), ("scal", json!(true))] {
+                        self.t_ui(json!({"t":"set","k":k,"v":v}));
+                    }
+                    self.t_ui(json!({"t":"wxpick","i":5}));
+                    let a = self.active;
+                    self.show_start(a);
+                }
+                if secs(14) {
+                    log(&format!("trang mẫu: {:?}", self.marks.iter().filter(|b| b.folder.is_empty()).map(|b| &b.title).collect::<Vec<_>>()));
+                    log(&format!("biểu tượng (ký tự): {:?}", self.favs.iter().map(|(h, d)| (h, d.len(), d.chars().take(15).collect::<String>())).collect::<Vec<_>>()));
+                    shot(hwnd, "v1-trang-mau");
+                    self.t_click("#mic");
+                    self.test.step = 8;
+                    next = true;
+                }
+            }
+            (12, 2) => {
+                if secs(2) {
+                    let have = self.mic_state();
+                    log(&format!("bộ nhận giọng nói đã có sẵn: {have}"));
+                    shot(hwnd, "v2-hoi-tai");
+                    if !have {
+                        self.t_click("#micm .btn");
+                    }
+                    next = true;
+                }
+            }
+            (12, 3) => {
+                if self.mic_state() && secs(2) || secs(600) {
+                    log(&format!("tải xong={} sau {} giây", self.mic_state(), el.as_secs()));
+                    self.t_ui(json!({"t":"micoff"}));
+                    self.load_ui();
+                    next = true;
+                }
+            }
+            (12, 4) | (12, 7) => {
+                if secs(4) {
+                    let n = if self.test.step == 4 { "noi-1.wav" } else { "noi-2.wav" };
+                    let p = dir().join(n);
+                    log(&format!("cho nghe {n}, có file={}", p.is_file()));
+                    unsafe { std::env::set_var("DB_MIC_WAV", &p) };
+                    self.t_click("#mic");
+                    next = true;
+                }
+            }
+            (12, 5) | (12, 8) => {
+                if secs(2) {
+                    shot(hwnd, &format!("v{}-dang-nghe", self.test.step));
+                    next = true;
+                }
+            }
+            (12, 6) | (12, 9) => {
+                if secs(20) {
+                    log(&format!("trang đang mở: {}", self.cur().map(|t| t.url.clone()).unwrap_or_default()));
+                    shot(hwnd, &format!("v{}-ket-qua", self.test.step));
+                    let a = self.active;
+                    self.show_start(a);
+                    next = true;
+                }
+            }
+            (12, 10) => {
+                if secs(4) {
+                    log("micro thật của máy:");
+                    unsafe { std::env::remove_var("DB_MIC_WAV") };
+                    self.t_click("#mic");
+                    next = true;
+                }
+            }
+            (12, 11) => {
+                if secs(2) && self.test.n == 0 {
+                    self.test.n = 1;
+                    shot(hwnd, "v11-mic-that");
+                }
+                if secs(25) {
+                    log(&format!("trang đang mở: {}", self.cur().map(|t| t.url.clone()).unwrap_or_default()));
+                    shot(hwnd, "u12-cuoi");
+                    log("===== xong");
                     self.on_close(true);
                     next = true;
                 }

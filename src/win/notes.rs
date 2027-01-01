@@ -106,7 +106,7 @@ impl App {
 
     pub(super) fn apply_dev(&self) {
         self.sh.dev.set(self.cfg.dev);
-        for wv in self.all_tabs().filter_map(|t| t.wv.as_ref()) {
+        for wv in self.all_tabs().filter_map(|t| t.wv.as_ref()).chain(self.svc.iter().map(|x| &x.1)).chain(self.side.iter().filter_map(|s| s.wv.as_ref())).chain(self.peek.iter().filter_map(|p| p.tab.wv.as_ref())) {
             unsafe {
                 let _ = wv.Settings().and_then(|s| s.SetAreDevToolsEnabled(self.cfg.dev));
             }

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>{{Dịch}}</title>
+<style>
+/*ROOT*/
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--face);color:var(--ink);font:13px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;cursor:default;user-select:none}
+button,select{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;border-radius:7px}
+button:hover{background:var(--hover)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+[hidden]{display:none!important}
+header{height:42px;display:flex;align-items:center;gap:6px;padding:0 6px 0 14px;background:var(--strip)}
+#to{min-width:0;max-width:170px;height:28px;padding:0 4px 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--face);font-weight:600}
+#to option{background:var(--face);color:var(--ink)}
+.sp{flex:1;min-width:8px;align-self:stretch}
+.ib{width:30px;height:30px;display:grid;place-items:center;flex:none}
+#pin[aria-pressed=true]{color:var(--acc);background:var(--soft)}
+#tip{height:26px;padding:4px 14px 0;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{padding:18px 16px}main p{margin:0 0 12px}
+.btn{height:34px;padding:0 16px;border-radius:9px;background:var(--acc);color:var(--on);font-weight:600}.btn:hover{background:var(--acc);filter:brightness(1.08)}
+</style>
+<style id="skin"></style>
+</head>
+<body>
+<header><b>{{Dịch sang}}</b><select id="to" aria-label="{{Dịch sang}}"></select><div class="sp"></div>
+<button id="web" class="ib" title="{{Mở trong tab}}"><svg viewBox="0 0 18 18"><path d="M7.500 3.500H4a1 1 0 0 0-1 1V14a1 1 0 0 0 1 1h9.500a1 1 0 0 0 1-1v-3.500M10.500 3H15v4.500M15 3L8.500 9.500"/></svg></button>
+<button id="pin" class="ib" aria-pressed="false" title="{{Ghim: bấm ra ngoài cũng không đóng}}"><svg viewBox="0 0 18 18"><path d="M6 2.500h6M7 2.500v4.500l-2.500 3h9L11 7V2.500M9 10v5.500"/></svg></button>
+<button id="x" class="ib" title="{{Đóng (Esc)}}"><svg viewBox="0 0 18 18"><path d="M4.500 4.500l9 9M13.500 4.500l-9 9"/></svg></button></header>
+<div id="tip" hidden>{{Đoạn quá dài, chỉ dịch phần đầu.}}</div>
+<main role="status" aria-live="polite"><p id="msg"></p><button id="re" class="btn" hidden>{{Thử lại}}</button></main>
+<script>
+/*SKIN*/
+const Q=s=>document.getElementById(s),W=chrome.webview,say=(t,o={})=>W.postMessage({t,...o}),EN="{{vi}}"==="en",LN=EN?new Intl.DisplayNames(["en"],{type:"language"}):null;
+const state=bad=>{Q("msg").textContent=bad?"{{Không mở được Google Dịch. Kiểm tra mạng rồi thử lại.}}":"{{Đang dịch…}}";Q("re").hidden=!bad};
+W.addEventListener("message",e=>{const m=e.data;
+  if(m.t==="open"){document.documentElement.className=m.private?"private":"";skin(m.private?"":m.accent);
+    Q("to").replaceChildren(...m.langs.map(l=>{const o=document.createElement("option");o.value=l[0];o.textContent=LN?LN.of(l[0]==="jw"?"jv":l[0]):l[1];return o}));Q("to").value=m.to;Q("pin").setAttribute("aria-pressed","false");Q("tip").hidden=!m.cut;state(false)}
+  else if(m.t==="wait")state(false);else if(m.t==="fail")state(true)});
+Q("to").onchange=e=>say("lang",{v:e.target.value});Q("x").onclick=()=>say("close");Q("re").onclick=()=>say("retry");Q("web").onclick=()=>say("web");
+Q("pin").onclick=()=>{const on=Q("pin").getAttribute("aria-pressed")!=="true";Q("pin").setAttribute("aria-pressed",String(on));say("pin",{v:on})};
+document.querySelector("header").addEventListener("mousedown",e=>{if(!e.button&&!e.target.closest("button,select"))say("drag")});
+addEventListener("keydown",e=>{if(e.key==="Escape")say("close")});addEventListener("contextmenu",e=>e.preventDefault());
+say("ready");
+</script>
+</body>
+</html>

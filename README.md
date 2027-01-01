@@ -42,7 +42,7 @@ Không muốn cài thì mở thẳng `D-Browser.exe`, giữ `WebView2Loader.dll`
 - **Khoá trình duyệt** bằng mã (lưu dạng băm Argon2) hoặc Windows Hello, tự khoá khi không dùng máy. Khoá này che cửa sổ, không mã hoá dữ liệu trên ổ đĩa. Quên mã thì phải xoá `%LOCALAPPDATA%\D-Browser`.
 - **DNS mã hoá** (Cloudflare, Google, Quad9...) hoặc **proxy riêng** HTTP/SOCKS5 trong mục Mạng, đổi xong cần mở lại trình duyệt. Khi dùng proxy thì torrent bị tắt để không lộ IP. Khi dùng DNS mã hoá, torrent vẫn dùng DNS của Windows.
 - **WebRTC** được cấu hình không lộ IP nội bộ.
-- **Công cụ ngoài** chỉ tải từ GitHub chính thức, sai SHA-256 thì huỷ. aria2c.exe còn bị kiểm mã băm mỗi khi bộ tăng tốc khởi động.
+- **Công cụ ngoài** chỉ tải từ nơi phát hành chính thức (GitHub; riêng sherpa-onnx từ PyPI), sai SHA-256 thì huỷ. aria2c.exe còn bị kiểm mã băm mỗi khi bộ tăng tốc khởi động.
 
 ## Tải xuống
 
@@ -63,8 +63,12 @@ Menu, Điện thoại: máy tính hiện mã QR, điện thoại quét bằng ca
 
 ## Trang khởi động, trang chủ, giao diện
 
+- **Tìm bằng giọng nói** (tiếng Việt): bấm nút mic ở ô tìm kiếm rồi nói, dứt lời thì tự tìm. Nói "mở YouTube" hay "vào Facebook" thì mở thẳng trang trùng tên trong dấu trang. Lần đầu cần tải bộ nhận giọng nói (78 MB, chiếm 101 MB); sau đó việc nhận chữ chạy trên máy trong một tiến trình riêng, không ghi âm ra đĩa và không gửi giọng nói đi đâu. Gỡ trong Cài đặt, mục Tìm kiếm bằng.
+- **Trang mẫu**: YouTube, Facebook, Gmail, Google Drive, Zalo, VnExpress, 24h, Google Maps, TikTok, Shopee được thêm một lần vào trang khởi động dưới dạng dấu trang thường, sửa và xoá được. Biểu tượng của các trang này lấy qua dịch vụ biểu tượng của Google.
+- **Thời tiết** trên trang khởi động: hiện tại, 24 giờ tới, 7 ngày tiếp theo. Chọn một trong 34 tỉnh thành (tìm được cả tên cũ trước khi sáp nhập) hoặc định vị bằng Windows. Số liệu của [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, miễn phí cho mục đích phi thương mại); chỉ toạ độ làm tròn khoảng 1 km được gửi đi, và chỉ khi bạn đã chọn nơi.
+- **Lịch âm Việt Nam** tính ngay trên máy theo múi giờ UTC+7: ngày âm, can chi, tiết khí, giờ hoàng đạo, ngày lễ. Bấm vào để xem cả tháng. Thuật toán của Hồ Ngọc Đức.
 - **Màu chủ đề**: 13 màu có sẵn hoặc màu tự chọn, đều có bản sáng và tối. Cửa sổ ẩn danh giữ màu tím riêng.
-- **Chế độ nhà phát triển** (cuối bảng cài đặt, mặc định tắt): bật thì F12 và mục Kiểm tra trong menu chuột phải mở được công cụ của trang.
+- **Chế độ dành cho nhà phát triển** (trong bảng Tiện ích hoặc cuối bảng cài đặt, mặc định tắt): F12 và mục Kiểm tra mở được công cụ của trang; bảng Tiện ích có thêm Tải tiện ích đã giải nén, mã tiện ích, Tải lại, Kiểm tra, Mở thư mục.
 - Trang khởi động có 5 ảnh nền vẽ riêng cho D-Browser (mặc định đổi theo giao diện sáng/tối), chế độ mỗi ngày một ảnh, và thêm ảnh của bạn. Bấm Tuỳ chỉnh ở góc phải dưới.
 - Dấu trang trên trang khởi động: bấm Thêm để thêm, rê chuột bấm bút chì (hoặc chuột phải) để sửa hay xoá, kéo để đổi chỗ.
 - Nút trang chủ (Alt+Home). Khi mở ứng dụng chọn được: mở lại các tab lần trước, trang khởi động, hoặc trang chủ của bạn.
@@ -76,6 +80,7 @@ Menu, Điện thoại: máy tính hiện mã QR, điện thoại quét bằng ca
 
 - **Không gian làm việc**: mỗi công trình một bộ tab riêng, có tên và màu. Bấm nút ở đầu hàng tab để đổi, tạo, sửa. Chuột phải vào tab để chuyển sang không gian khác. Tab của không gian đang ẩn vẫn chạy và tự ngủ theo cài đặt; mở lại trình duyệt thì chỉ nạp khi cần. "Chung" theo cài đặt khởi động, các không gian có tên luôn được nhớ. Mỗi lúc chỉ một cửa sổ dùng được không gian làm việc, cửa sổ ẩn danh thì không. Không gian không tách tài khoản: mọi không gian dùng chung cookie.
 - **Xem nhanh link**: giữ Alt và bấm link, hoặc chuột phải chọn Xem nhanh. Trang mở trong khung nổi, có đủ chặn quảng cáo và cảnh báo lừa đảo. Esc để đóng, Ctrl+Enter để giữ thành tab, hoặc Đặt cạnh để chia đôi màn hình.
+- **Dịch đoạn bôi đen**: chuột phải, Dịch. Một bảng nhỏ hiện cạnh con trỏ, bên trong là trang Google Dịch chính thức với đoạn chữ đó. Đổi ngôn ngữ đích ngay trên bảng hoặc đặt trong cài đặt; ghim được để không tự đóng. Đoạn chữ (tối đa 5.000 ký tự) được gửi tới Google như khi bạn tự mở Google Dịch.
 - **Ghi chú**: bôi đen, chuột phải, Lưu vào ghi chú. Nguồn và ngày giờ được ghi kèm; Mở nguồn thì trang mở lại đúng đoạn đó nếu trang chưa sửa. Tìm, sửa, lọc theo không gian, xuất ra Word. Lưu ở `notes.json` trên máy, không gửi đi đâu, có trong bản sao lưu.
 
 ## Tab, dấu trang, dịch, chụp
@@ -124,4 +129,4 @@ Phát hành bản mới: tăng số phiên bản trong `Cargo.toml` và `assets/
 
 ## Giấy phép
 
-Mã nguồn theo GPL-3.0-or-later vì có nhúng scriptlet của uBlock Origin (GPL-3.0). Các thành phần khác: adblock-rust (MPL-2.0), danh sách EasyList (GPL-3.0 / CC BY-SA 3.0), ABPVN (GPL-3.0), hostsVN (MIT), HaGeZi DNS Blocklists (GPL-3.0), Mozilla Readability (Apache-2.0), qrcodegen (MIT), aria2 (GPL-2.0), yt-dlp (Unlicense), FFmpeg (GPL), Deno (MIT). aria2, yt-dlp, FFmpeg và Deno chạy như chương trình riêng.
+Mã nguồn theo GPL-3.0-or-later vì có nhúng scriptlet của uBlock Origin (GPL-3.0). Các thành phần khác: adblock-rust (MPL-2.0), danh sách EasyList (GPL-3.0 / CC BY-SA 3.0), ABPVN (GPL-3.0), hostsVN (MIT), HaGeZi DNS Blocklists (GPL-3.0), Mozilla Readability (Apache-2.0), qrcodegen (MIT), aria2 (GPL-2.0), yt-dlp (Unlicense), FFmpeg (GPL), Deno (MIT), sherpa-onnx (Apache-2.0), ONNX Runtime (MIT), mô hình tiếng Việt [viet_iter3_pseudo_label](https://huggingface.co/zzasdf/viet_iter3_pseudo_label) (Apache-2.0). aria2, yt-dlp, FFmpeg và Deno chạy như chương trình riêng.

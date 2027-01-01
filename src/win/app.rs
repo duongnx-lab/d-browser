@@ -143,6 +143,9 @@ pub struct App {
     /// Bản D-Browser mới đang chờ cài.
     pub(super) spaces: super::spaces::Spaces,
     pub(super) peek: Option<super::peek::Peek>,
+    pub(super) trans: super::trans::Trans,
+    pub(super) wx: super::weather::Wx,
+    pub(super) mic: super::voice::Mic,
     pub(super) notes: Vec<crate::core::notes::Note>,
     pub(super) av: av::Scanner,
     pub(super) checker: Checker,
@@ -284,7 +287,7 @@ impl App {
             aria: Some(aria::Aria::new(bus.clone())),
             sh, cfg, ui_host, bus, rx, start_urls,
             svc_host: HWND::default(), svc: None, exts: vec![], ext_objs: HashMap::new(), ext_ask: None, ext_msg: Value::Null, ext_updates: vec![], ext_open: None,
-            shim: Rc::default(), updating: false, running, launch, locked, gate: Default::default(), asks: vec![], pending_links: vec![], env_tries: 0, capturing: None, newer: None, phone: Default::default(), sug_web: Default::default(), spaces: Default::default(), peek: None, notes: vec![], av: scanner, sugg, vt_key: !key.is_empty(), checker: Checker::start(bus2, key), manual: false, hist: None, session: None, fresh_window: false, drop: 0, is_default: false,
+            shim: Rc::default(), updating: false, running, launch, locked, gate: Default::default(), asks: vec![], pending_links: vec![], env_tries: 0, capturing: None, newer: None, phone: Default::default(), sug_web: Default::default(), spaces: Default::default(), peek: None, trans: Default::default(), wx: Default::default(), mic: Default::default(), notes: vec![], av: scanner, sugg, vt_key: !key.is_empty(), checker: Checker::start(bus2, key), manual: false, hist: None, session: None, fresh_window: false, drop: 0, is_default: false,
             fullscreen: false, ui: None, ui_ready: false, tabs: vec![], active: 0, next: 1, closed: vec![],
             panel: String::new(), dls: vec![], waiting: HashMap::new(), native_once: HashSet::new(),
             video: Value::Null, installing: json!({}), shield_time: 0, held: vec![], started: Instant::now(),
@@ -464,6 +467,13 @@ impl App {
             Ev::Peek(id, u) => self.peek_open(id, u),
             Ev::PeekShot(id, u, b) => self.on_peek_shot(id, u, b),
             Ev::NoteAdd(id, t, u) => self.note_selection(id, &t, &u),
+            Ev::Translate(t) => self.trans_open(&t),
+            Ev::TransView(c) => self.trans_view(c),
+            Ev::TransMsg(m) => self.trans_msg(&m),
+            Ev::TransWeb(c) => self.trans_web(c),
+            Ev::TransDone(ok) => self.trans_done(ok),
+            Ev::TransClose => self.trans_msg(r#"{"t":"close"}"#),
+            Ev::TransBlur => self.trans_blur(),
             Ev::UiFiles(v) if !self.locked && !v.is_empty() => self.phone_send(v),
             Ev::UiFiles(_) => {}
             Ev::UiMsg(m) => {
@@ -1177,7 +1187,7 @@ impl App {
         if self.locked && !matches!(cmd, "ready" | "unlock" | "hello" | "min" | "max" | "exit" | "drag" | "color" | "keepopen") {
             return;
         }
-        if self.on_secure_msg(v) || self.on_start_msg(v) || self.on_multi_msg(v) || self.on_work_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) || self.on_phone_msg(v) || self.on_safety_msg(v) || self.on_space_msg(v) || self.on_peek_msg(v) || self.on_note_msg(v) {
+        if self.on_secure_msg(v) || self.on_start_msg(v) || self.on_multi_msg(v) || self.on_work_msg(v) || self.on_page_msg(v) || self.on_tool_msg(v) || self.on_phone_msg(v) || self.on_safety_msg(v) || self.on_space_msg(v) || self.on_peek_msg(v) || self.on_note_msg(v) || self.on_wx_msg(v) || self.on_mic_msg(v) {
             return;
         }
         match v["t"].as_str().unwrap_or("") {
@@ -1192,6 +1202,9 @@ impl App {
                 self.geo.clear();
                 self.layout();
                 self.resend();
+                if !self.locked {
+                    self.seed_sites();
+                }
                 if let Some(m) = self.after_ui.take() {
                     self.toast(&m);
                 }
@@ -1301,6 +1314,9 @@ impl App {
             "extopen" => self.ext_show(&s("id")),
             "extclose" => self.ext_close(),
             "exton" => self.ext_enable(&s("id"), v["v"].as_bool().unwrap_or(true)),
+            "extreload" => self.ext_reload(&s("id")),
+            "extdir" => self.ext_dir(&s("id")),
+            "extinspect" => self.ext_inspect(&s("id")),
             "extdel" => self.ext_remove(&s("id")),
             "extopt" => self.ext_options(&s("id")),
             "torrentfile" => window::pick(window::Pick::Torrent, self.bus.clone(), String::new()),
@@ -1970,6 +1986,11 @@ impl App {
                 self.sug_web = (q.clone(), v);
                 self.post_suggestions(&q);
             }
+            CoreEv::Weather(p, d) => self.on_weather(p, d),
+            CoreEv::Located(r) => self.on_located(r),
+            CoreEv::Mic(n, v) => self.on_mic(n, v),
+            CoreEv::MicGet(p, d) => self.on_mic_get(p, d),
+            CoreEv::Icons(v) => self.on_site_icons(v),
             CoreEv::Share => self.on_phone_change(),
             CoreEv::ShareReady(n, fw) => self.on_phone_ready(n, fw),
             CoreEv::ShareFiles(v) => self.phone_send(v),
@@ -2198,6 +2219,7 @@ impl App {
 
     /// Dọn dẹp ngay trước khi huỷ cửa sổ.
     pub fn shutdown(&mut self) {
+        self.trans_drop();
         // cửa sổ cuối cùng đóng lại thì cài bản mới; đang khởi động lại để đổi thiết lập thì để lần sau
         if !self.running.others() && !window::RELAUNCH.with(|r| r.get()) {
             window::UPGRADE.with(|u| *u.borrow_mut() = self.newer.take());

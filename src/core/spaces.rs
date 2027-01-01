@@ -96,10 +96,10 @@ mod tests {
         assert_eq!(b, Book::default());
         assert!(Store::open(&d).is_none(), "cửa sổ thứ hai không được dùng chung");
         let s = |id, name: &str, tabs| Space { id, name: name.into(), color: 3, saved: Saved { tabs, active: 1, ..Default::default() } };
-        a.save(Book { list: vec![s(2, "Công trình B", vec![t("javascript:1"), t("https://a.vn/")]), s(2, "trùng", vec![]), s(0, "không", vec![]), s(5, "  Vũ   Xá\n", vec![])], current: 2 });
+        a.save(Book { list: vec![s(2, "Công trình B", vec![t("javascript:1"), t("https://a.vn/")]), s(2, "trùng", vec![]), s(0, "không", vec![]), s(5, "  Công   trình C\n", vec![])], current: 2 });
         drop(a);
         let (st, b) = Store::open(&d).unwrap();
-        assert_eq!(b.list.iter().map(|s| (s.id, s.name.as_str(), s.saved.tabs.len(), s.saved.active)).collect::<Vec<_>>(), [(2, "Công trình B", 1, 0), (5, "Vũ Xá", 0, 0)]);
+        assert_eq!(b.list.iter().map(|s| (s.id, s.name.as_str(), s.saved.tabs.len(), s.saved.active)).collect::<Vec<_>>(), [(2, "Công trình B", 1, 0), (5, "Công trình C", 0, 0)]);
         assert_eq!(b.current, 2);
         drop(st);
         std::fs::write(d.join("spaces.json"), "{hỏng").unwrap();

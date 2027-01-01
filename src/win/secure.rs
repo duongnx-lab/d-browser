@@ -59,6 +59,7 @@ impl App {
             return;
         }
         self.locked = true;
+        self.trans_close();
         self.ext_close();
         self.set_fullscreen(false);
         self.layout();

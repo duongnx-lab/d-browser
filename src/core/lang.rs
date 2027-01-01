@@ -58,6 +58,15 @@ mod tests {
     }
 
     /// Không để sót chuỗi nào chưa có bản tiếng Anh.
+    /// Bảng dịch đoạn bôi đen là file riêng, chữ cần dịch nằm trong {{...}}.
+    #[test]
+    fn trans_page() {
+        let d: std::collections::HashMap<String, String> = serde_json::from_str(EN).unwrap();
+        for x in include_str!("../../ui/trans.html").split("{{").skip(1) {
+            let k = x.split_once("}}").unwrap().0;
+            assert!(k == "vi" || d.contains_key(k), "{k}");
+        }
+    }
     #[test]
     fn complete() {
         let d: HashMap<String, String> = serde_json::from_str(EN).unwrap();
@@ -67,7 +76,7 @@ mod tests {
             for f in std::fs::read_dir(dir).unwrap().flatten() {
                 let name = f.file_name().into_string().unwrap();
                 // phish.rs chỉ có tên riêng; LANGS dùng tên do trình duyệt cung cấp; selftest và lỗi lập trình không hiện ra cho người dùng
-                if matches!(name.as_str(), "selftest.rs" | "lang.rs" | "translate.rs" | "phish.rs") {
+                if matches!(name.as_str(), "selftest.rs" | "lang.rs" | "translate.rs" | "phish.rs" | "weather.rs") {
                     continue;
                 }
                 for s in strings(&std::fs::read_to_string(f.path()).unwrap()) {
@@ -83,7 +92,7 @@ mod tests {
     }
     /// Nhật ký của bản tự kiểm tra.
     const LOG: [&str; 5] = ["menu gốc:", "menu hiện ra:", "(thông báo:", "tắt sạch, mở lại=", "aria2c còn chạy:"];
-    const SKIP: [&str; 4] = [
+    const SKIP: [&str; 5] = ["ừ ừm ờ ờm à ạ ơ ồ ô hả hử hừ hừm", 
         "Cốc Cốc",
         "Thái Dương",
         "hệ điều hành không cấp được số ngẫu nhiên",

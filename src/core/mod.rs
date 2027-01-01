@@ -34,6 +34,8 @@ pub mod translate;
 pub mod update;
 pub mod urls;
 pub mod video;
+pub mod voice;
+pub mod weather;
 pub mod zoom;
 
 /// Sự kiện từ các luồng nền gửi về luồng giao diện.
@@ -75,6 +77,16 @@ pub enum CoreEv {
     Online(u32, String, online::Online),
     /// Gợi ý từ khoá cho nội dung đang gõ.
     Suggest(String, Vec<String>),
+    /// Thời tiết của một nơi; None là không lấy được.
+    Weather(weather::Place, Option<Box<weather::Data>>),
+    /// Một dòng từ tiến trình nghe giọng nói: (lượt nghe, nội dung).
+    Mic(u32, serde_json::Value),
+    /// Tải bộ nhận giọng nói: phần trăm, và kết quả khi xong.
+    MicGet(u32, Option<Result<(), String>>),
+    /// Biểu tượng của các trang mẫu: (tên máy chủ, data: URL).
+    Icons(Vec<(String, String)>),
+    /// Kết quả định vị: (vĩ độ, kinh độ), hoặc lý do không được.
+    Located(Result<(f64, f64), &'static str>),
 }
 
 /// Kênh gửi sự kiện, kèm hàm "đánh thức" vòng lặp thông điệp của cửa sổ.

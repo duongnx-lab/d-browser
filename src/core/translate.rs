@@ -73,9 +73,63 @@ pub fn translated(u: &str, lang: &str) -> Option<String> {
     Some(o.to_string())
 }
 
+// ---------------------------------------------------------------- dịch một đoạn chữ
+
+/// Dài hơn thì cắt, vì dịch vụ không nhận.
+pub const MAX_TEXT: usize = 5000;
+
+/// Chuẩn hoá đoạn bôi đen: bỏ ký tự điều khiển, gộp dòng trống, cắt theo giới hạn. Trả về (đoạn, có bị cắt không).
+pub fn clip(s: &str) -> (String, bool) {
+    let t: String = s.replace("\r\n", "\n").replace(['\r', '\u{2028}', '\u{2029}'], "\n").chars().filter(|c| *c == '\n' || *c == '\t' || !c.is_control()).collect();
+    let mut out = String::new();
+    let mut blank = 0;
+    for l in t.trim().lines().map(str::trim_end) {
+        blank = if l.trim().is_empty() { blank + 1 } else { 0 };
+        if blank < 2 {
+            out.push_str(l);
+            out.push('\n');
+        }
+    }
+    let out = out.trim_end();
+    let cut = out.chars().count() > MAX_TEXT;
+    (out.chars().take(MAX_TEXT).collect(), cut)
+}
+
+/// Trang Google Dịch với đoạn chữ này. Địa chỉ quá dài sẽ bị từ chối nên dừng ở 12.000 byte sau khi mã hoá.
+/// Trả về (địa chỉ, có bị cắt không).
+pub fn web(s: &str, to: &str) -> (String, bool) {
+    let mut u = format!("https://translate.google.com/?sl=auto&tl={}&op=translate&text=", if is_lang(to) { to } else { "vi" });
+    let mut b = [0; 4];
+    for c in s.chars() {
+        if u.len() > 12_000 {
+            return (u, true);
+        }
+        u.extend(url::form_urlencoded::byte_serialize(c.encode_utf8(&mut b).as_bytes()));
+    }
+    (u, false)
+}
+
+/// Những nơi trang Google Dịch trong bảng nhỏ được tự chuyển tới; link khác mở ở tab.
+pub fn inside(u: &str) -> bool {
+    Url::parse(u).is_ok_and(|p| p.scheme() == "https" && matches!(p.host_str(), Some("translate.google.com" | "translate.google.com.vn" | "consent.google.com")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn piece() {
+        assert_eq!(clip("  a\r\nb\u{7}  \n\n\n\nc \n"), ("a\nb\n\nc".into(), false));
+        let (t, cut) = clip(&"ạ".repeat(6000));
+        assert!(cut && t.chars().count() == MAX_TEXT);
+        assert_eq!(web("a b&c=ạ", "en"), ("https://translate.google.com/?sl=auto&tl=en&op=translate&text=a+b%26c%3D%E1%BA%A1".into(), false));
+        let (u, cut) = web(&"ạ".repeat(5000), "x\"");
+        assert!(cut && u.len() < 12_100 && u.ends_with("%E1%BA%A1") && u.contains("tl=vi&") && inside(&u));
+        assert!(!web(&"a".repeat(5000), "vi").1);
+        for x in ["https://translate.google.com.evil.vn/", "http://translate.google.com/", "https://www.google.com/", "javascript:1"] {
+            assert!(!inside(x), "{x}");
+        }
+    }
     #[test]
     fn roundtrip() {
         let t = translated("https://en.wikipedia.org/wiki/Rust?a=1#x", "vi").unwrap();

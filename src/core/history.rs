@@ -24,7 +24,7 @@ pub struct Hit {
     pub kind: &'static str,
 }
 
-/// Bỏ dấu tiếng Việt và chữ hoa: "Đường Lê Xá" -> "duong le xa".
+/// Bỏ dấu tiếng Việt và chữ hoa: "Đường Số Một" -> "duong so mot".
 pub fn fold(s: &str) -> String {
     s.nfd()
         .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
@@ -186,7 +186,7 @@ mod tests {
     use super::*;
     #[test]
     fn all() {
-        assert_eq!(fold("Đường Lê Xá – ỨNG DỤNG"), "duong le xa – ung dung");
+        assert_eq!(fold("Đường Số Một – ỨNG DỤNG"), "duong so mot – ung dung");
         let p = std::env::temp_dir().join(format!("h{}.tsv", std::process::id()));
         let _ = std::fs::remove_file(&p);
         let mut h = History::open(p.clone());

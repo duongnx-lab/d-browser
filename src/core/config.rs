@@ -64,6 +64,14 @@ pub struct Settings {
     pub bg: String,
     pub start_marks: bool,
     pub start_stat: bool,
+    /// Thời tiết và lịch âm ở trang khởi động, và nơi xem thời tiết.
+    pub start_wx: bool,
+    pub start_cal: bool,
+    /// Đã thêm các trang mẫu vào trang khởi động (chỉ thêm một lần, người dùng xoá thì thôi).
+    pub sites: bool,
+    pub place: super::weather::Place,
+    /// Ngôn ngữ đích khi dịch đoạn bôi đen.
+    pub to_lang: String,
     /// Mức thu phóng mặc định.
     pub zoom: f64,
     /// Chỗ đặt tab: "top" | "side" (cột bên trái) | "icons" (cột hẹp chỉ có biểu tượng)
@@ -129,6 +137,11 @@ impl Default for Settings {
             bg: "auto".into(),
             start_marks: true,
             start_stat: true,
+            start_wx: true,
+            start_cal: true,
+            sites: false,
+            place: Default::default(),
+            to_lang: "vi".into(),
             zoom: 1.0,
             tabs_at: "top".into(),
             keywords: super::keywords::defaults(),

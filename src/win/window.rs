@@ -471,6 +471,9 @@ fn acceptable(a: &str) -> bool {
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let private = args.iter().any(|a| a == "--private");
+    if args.iter().any(|a| a == "--nghe") {
+        return super::voice::child();
+    }
     if args.iter().any(|a| a == "--unregister") {
         return defaults::unregister();
     }

@@ -639,6 +639,7 @@ pub fn wire_svc(sh: &Rc<Shared>, ctl: &ICoreWebView2Controller, wv: &ICoreWebVie
         let st = wv.Settings()?;
         st.SetIsWebMessageEnabled(false)?;
         st.SetAreHostObjectsAllowed(false)?;
+        st.SetAreDevToolsEnabled(sh.dev.get())?;
         saving(sh, &st)?;
         keys(sh, ctl, false)?;
         let s = sh.clone();

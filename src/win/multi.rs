@@ -493,7 +493,7 @@ pub fn link_menu(sh: &Rc<Shared>, id: u32, wv: &ICoreWebView2) -> windows::core:
                 let t = a.ContextMenuTarget()?;
                 let url = gs(|p| t.LinkUri(p));
                 let link = gb(|p| t.HasLinkUri(p)) && urls::is_web(&url);
-                let picked = if gb(|p| t.HasSelection(p)) && !s.private.get() { gs(|p| t.SelectionText(p)) } else { String::new() };
+                let picked = if gb(|p| t.HasSelection(p)) { gs(|p| t.SelectionText(p)) } else { String::new() };
                 if !link && picked.trim().is_empty() {
                     return Ok(());
                 }
@@ -520,7 +520,20 @@ pub fn link_menu(sh: &Rc<Shared>, id: u32, wv: &ICoreWebView2) -> windows::core:
                 let (u0, u1, u2) = (url.clone(), url.clone(), url);
                 if !picked.trim().is_empty() {
                     let page = gs(|p| t.PageUri(p));
-                    add(find("copy"), "Lưu vào ghi chú", Box::new(move || Ev::NoteAdd(id, picked.clone(), page.clone())))?;
+                    let words = picked.clone();
+                    if !s.private.get() {
+                        add(find("copy"), "Lưu vào ghi chú", Box::new(move || Ev::NoteAdd(id, picked.clone(), page.clone())))?;
+                    }
+                    add(find("copy"), "Dịch", Box::new(move || Ev::Translate(words.clone())))?;
+                    #[cfg(feature = "selftest")]
+                    {
+                        let mut n = 0;
+                        let _ = items.Count(&mut n);
+                        let l: Vec<_> = (0..n).filter_map(|i| items.GetValueAtIndex(i).ok()).map(|x| gs(|p| x.Label(p))).collect();
+                        selftest::log(&format!("  menu hiện ra: {l:?}"));
+                        // bài thử chỉ cần danh sách, không để menu thật bật lên chắn cửa sổ
+                        return a.SetHandled(true);
+                    }
                 }
                 if !link {
                     return Ok(());
